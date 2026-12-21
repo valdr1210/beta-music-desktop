@@ -107,8 +107,9 @@
     }
   }
 
-  const RECENT_SEEDS_KEY = 'ytmr_mix_recent_seeds_v2';
-  const RECENT_ARTISTS_KEY = 'ytmr_mix_recent_artists_v2';
+  const RECENT_SEEDS_KEY = 'ytmr_mix_recent_seeds_v3';
+  const RECENT_ARTISTS_KEY = 'ytmr_mix_recent_artists_v3';
+  const RECENT_TRACKS_KEY = 'ytmr_mix_recent_tracks_v3';
 
   function loadJsonList(key) {
     try {
@@ -181,14 +182,12 @@
     const seeds = [];
     const seen = new Set();
 
-    // 1. Collect audio track cards from ALL Home shelves (including collapsed discovery shelves!)
     document.querySelectorAll('ytmusic-two-row-item-renderer').forEach((card) => {
       if (card.hasAttribute('data-ytmr-is-video')) return;
       if (card.getAttribute('aspect-ratio') === 'MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_RECTANGLE_16_9') return;
       const link = card.querySelector('a[href*="watch?v="]');
       if (!link) return;
-      const href = link.getAttribute('href') || '';
-      const vid = extractVideoId(href);
+      const vid = extractVideoId(link.getAttribute('href') || '');
       if (!vid || seen.has(vid)) return;
       seen.add(vid);
       const title = (
@@ -200,9 +199,9 @@
       const shelfTitle = getShelfTitleFor(card);
       let weight = 1.6;
       if (isListenAgainShelf(shelfTitle)) {
-        weight = 0.6; // Familiar songs — keep occasional so mix stays fresh
+        weight = 0.7;
       } else if (isDiscoveryShelf(shelfTitle)) {
-        weight = 3.0; // Strongly favor discovery / forgotten / mix shelves
+        weight = 3.0;
       } else if (/композиция|song/i.test(subtitle)) {
         weight = 2.0;
       }
@@ -216,13 +215,11 @@
       });
     });
 
-    // 2. Collect quick-pick / recommendation list rows (often contain unfamiliar tracks)
     document.querySelectorAll('ytmusic-responsive-list-item-renderer').forEach((row) => {
       if (row.hasAttribute('data-ytmr-is-video')) return;
       const link = row.querySelector('a[href*="watch?v="]');
       if (!link) return;
-      const href = link.getAttribute('href') || '';
-      const vid = extractVideoId(href);
+      const vid = extractVideoId(link.getAttribute('href') || '');
       if (!vid || seen.has(vid)) return;
       seen.add(vid);
       const title = (
@@ -248,6 +245,267 @@
   function findFallbackMixLink() {
     const links = Array.from(document.querySelectorAll('a[href*="playlist?list=RDTMAK5uy_"]'));
     return links[Math.floor(Math.random() * links.length)] || null;
+  }
+
+  // ---- Multi-Seed Better Music Mix Engine (v1.1.0) ----
+  const mixState = {
+    active: false,
+    queue: [],
+    index: -1,
+    allSeeds: [],
+    usedSeedIds: new Set(),
+    refilling: false,
+    lastAdvanceAt: 0,
+    boundVideo: null,
+    boundNextBtn: null,
+  };
+
+  function getCookieValue(name) {
+    const m = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+    return m ? m[1] : '';
+  }
+
+  async function buildSapisidAuth() {
+    const sapisid = getCookieValue('SAPISID') || getCookieValue('__Secure-3PAPISID');
+    if (!sapisid || !window.crypto?.subtle) return '';
+    try {
+      const ts = Math.floor(Date.now() / 1000);
+      const origin = location.origin;
+      const input = new TextEncoder().encode(`${ts} ${sapisid} ${origin}`);
+      const digest = await window.crypto.subtle.digest('SHA-1', input);
+      const hex = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      return `SAPISIDHASH ${ts}_${hex}`;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function extractRelatedFromNext(root, seedVideoId) {
+    const out = [];
+    const seen = new Set();
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) walk(node[i]);
+        return;
+      }
+      const p = node.playlistPanelVideoRenderer;
+      if (p && p.videoId && p.videoId !== seedVideoId && !seen.has(p.videoId)) {
+        seen.add(p.videoId);
+        const title = (p.title?.runs?.map((r) => r.text).join('') || p.title?.simpleText || '').trim();
+        const byline = (p.shortBylineText?.runs?.map((r) => r.text).join('') || '').trim();
+        out.push({
+          videoId: p.videoId,
+          title,
+          artistKey: extractArtistKey(byline),
+        });
+      }
+      const vals = Object.values(node);
+      for (let i = 0; i < vals.length; i++) walk(vals[i]);
+    };
+    walk(root);
+    return out;
+  }
+
+  async function fetchSeedRelated(seedVideoId) {
+    try {
+      const ytcfg = window.ytcfg;
+      const hl = ytcfg?.get?.('HL') || 'ru';
+      const gl = ytcfg?.get?.('GL') || 'RU';
+      const ver = ytcfg?.get?.('INNERTUBE_CLIENT_VERSION') || '1.20250101.01.00';
+      const apiKey = ytcfg?.get?.('INNERTUBE_API_KEY') || '';
+      const auth = await buildSapisidAuth();
+      const headers = { 'Content-Type': 'application/json' };
+      if (auth) headers.Authorization = auth;
+      const url = apiKey
+        ? `/youtubei/v1/next?key=${encodeURIComponent(apiKey)}&prettyPrint=false`
+        : '/youtubei/v1/next?prettyPrint=false';
+      const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'WEB_REMIX',
+              clientVersion: ver,
+              hl,
+              gl,
+            },
+          },
+          videoId: seedVideoId,
+          playlistId: `RDAMVM${seedVideoId}`,
+          isAudioOnly: true,
+          enablePersistentPlaylistPanel: true,
+        }),
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return extractRelatedFromNext(data, seedVideoId);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function pickDiverseSeeds(pool, count, excludeIds) {
+    const recent = new Set(loadJsonList(RECENT_SEEDS_KEY));
+    const recentArtists = new Set(loadJsonList(RECENT_ARTISTS_KEY));
+    const scored = pool
+      .filter((s) => s.videoId && !excludeIds.has(s.videoId))
+      .map((item) => ({
+        item,
+        score:
+          item.weight +
+          (recent.has(item.videoId) ? -3.5 : 0) +
+          (item.artistKey && recentArtists.has(item.artistKey) ? -2.0 : 0) +
+          Math.random() * 2.6,
+      }))
+      .sort((a, b) => b.score - a.score);
+
+    const chosen = [];
+    const usedArtists = new Set();
+    for (const { item } of scored) {
+      if (chosen.length >= count) break;
+      if (item.artistKey && usedArtists.has(item.artistKey)) continue;
+      chosen.push(item);
+      if (item.artistKey) usedArtists.add(item.artistKey);
+    }
+    if (chosen.length < count) {
+      const chosenIds = new Set(chosen.map((c) => c.videoId));
+      for (const { item } of scored) {
+        if (chosen.length >= count) break;
+        if (!chosenIds.has(item.videoId)) {
+          chosen.push(item);
+          chosenIds.add(item.videoId);
+        }
+      }
+    }
+    return chosen;
+  }
+
+  function interleaveMultiSeedBuckets(buckets, existingIds, recentIds) {
+    const merged = [];
+    const seen = new Set(existingIds);
+    const artistCounts = new Map();
+    const lastArtists = [];
+
+    const maxLen = buckets.reduce((m, b) => Math.max(m, b.length), 0);
+    const flat = [];
+    for (let i = 0; i < maxLen; i++) {
+      for (let b = 0; b < buckets.length; b++) {
+        const tr = buckets[b][i];
+        if (!tr || !tr.videoId || seen.has(tr.videoId)) continue;
+        if (recentIds.has(tr.videoId)) continue;
+        seen.add(tr.videoId);
+        flat.push(tr);
+      }
+    }
+
+    const remaining = flat.slice();
+    while (remaining.length > 0) {
+      let pickIdx = remaining.findIndex((tr) => {
+        if (!tr.artistKey) return true;
+        if ((artistCounts.get(tr.artistKey) || 0) >= 3) return false;
+        return !lastArtists.includes(tr.artistKey);
+      });
+      if (pickIdx === -1) {
+        pickIdx = remaining.findIndex((tr) => !tr.artistKey || (artistCounts.get(tr.artistKey) || 0) < 3);
+      }
+      if (pickIdx === -1) break;
+      const picked = remaining.splice(pickIdx, 1)[0];
+      merged.push(picked);
+      if (picked.artistKey) {
+        artistCounts.set(picked.artistKey, (artistCounts.get(picked.artistKey) || 0) + 1);
+        lastArtists.push(picked.artistKey);
+        if (lastArtists.length > 3) lastArtists.shift();
+      }
+    }
+    return merged;
+  }
+
+  function navigateToWatchTrack(videoId) {
+    if (!videoId) return;
+    window.YTMR?._markUnobtrusivePlay?.();
+    const a = document.createElement('a');
+    a.className = 'yt-simple-endpoint';
+    a.href = `/watch?v=${encodeURIComponent(videoId)}`;
+    a.style.display = 'none';
+    const host = document.querySelector('ytmusic-app') || document.body;
+    host.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 50);
+  }
+
+  async function refillMixQueueIfNeeded() {
+    if (!mixState.active || mixState.refilling) return;
+    const remaining = mixState.queue.length - 1 - mixState.index;
+    if (remaining >= 4) return;
+    mixState.refilling = true;
+    try {
+      const freshSeeds = pickDiverseSeeds(mixState.allSeeds, 2, mixState.usedSeedIds);
+      if (!freshSeeds.length) return;
+      freshSeeds.forEach((s) => {
+        mixState.usedSeedIds.add(s.videoId);
+        rememberValue(RECENT_SEEDS_KEY, s.videoId, 40);
+      });
+      const results = await Promise.allSettled(freshSeeds.map((s) => fetchSeedRelated(s.videoId)));
+      const buckets = results
+        .filter((r) => r.status === 'fulfilled' && r.value.length > 0)
+        .map((r) => r.value);
+      if (buckets.length === 0) return;
+      const existing = new Set(mixState.queue.map((t) => t.videoId));
+      const recent = new Set(loadJsonList(RECENT_TRACKS_KEY));
+      const extra = interleaveMultiSeedBuckets(buckets, existing, recent);
+      if (extra.length > 0) {
+        mixState.queue.push(...extra);
+      }
+    } finally {
+      mixState.refilling = false;
+    }
+  }
+
+  function advanceMixTrack() {
+    if (!mixState.active || mixState.queue.length === 0) return false;
+    const now = Date.now();
+    if (now - mixState.lastAdvanceAt < 900) return true;
+    mixState.lastAdvanceAt = now;
+    if (mixState.index + 1 >= mixState.queue.length) {
+      refillMixQueueIfNeeded();
+      return false;
+    }
+    mixState.index += 1;
+    const next = mixState.queue[mixState.index];
+    rememberValue(RECENT_TRACKS_KEY, next.videoId, 60);
+    rememberValue(RECENT_ARTISTS_KEY, next.artistKey, 8);
+    navigateToWatchTrack(next.videoId);
+    refillMixQueueIfNeeded();
+    return true;
+  }
+
+  function bindMixPlaybackHooks() {
+    const v = window.YTMR?.getVideo?.() || document.querySelector('video');
+    if (v && mixState.boundVideo !== v) {
+      mixState.boundVideo = v;
+      v.addEventListener('ended', () => {
+        if (mixState.active) advanceMixTrack();
+      });
+    }
+    const nextBtn = document.querySelector('ytmusic-player-bar .next-button');
+    if (nextBtn && mixState.boundNextBtn !== nextBtn) {
+      mixState.boundNextBtn = nextBtn;
+      nextBtn.addEventListener(
+        'click',
+        (e) => {
+          if (!mixState.active || mixState.queue.length <= 1) return;
+          e.preventDefault();
+          e.stopPropagation();
+          advanceMixTrack();
+        },
+        true,
+      );
+    }
   }
 
   const PLAY_SVG =
@@ -278,8 +536,7 @@
     }
   }
 
-  function startSmartMix() {
-    // If something is already playing, pause it; if paused after mix started, resume it.
+  async function startSmartMix() {
     const v = window.YTMR?.getVideo?.() || document.querySelector('video');
     if (isVideoPlaying()) {
       window.YTMR?.playerCommand?.('pause') ?? v?.pause?.();
@@ -292,54 +549,50 @@
       return;
     }
 
-    const seeds = collectMixSeeds();
-    const recent = new Set(loadJsonList(RECENT_SEEDS_KEY));
-    const recentArtists = new Set(loadJsonList(RECENT_ARTISTS_KEY));
-
-    // ~25% chance to launch a full YT Music personalized discovery mix playlist
-    if (Math.random() < 0.25) {
-      const mixLink = findFallbackMixLink();
-      if (mixLink) {
+    const pool = collectMixSeeds();
+    if (pool.length === 0) {
+      const fallback = findFallbackMixLink();
+      if (fallback) {
         mixStarted = true;
         window.YTMR?._markUnobtrusivePlay?.();
-        mixLink.click();
+        fallback.click();
         setTimeout(() => syncCardPlayIcon(document.getElementById(CARD_ID)), 300);
-        return;
       }
-    }
-
-    if (seeds.length > 0) {
-      const scored = seeds.map((item) => {
-        const recentPenalty = recent.has(item.videoId) ? -4.0 : 0;
-        const artistPenalty = item.artistKey && recentArtists.has(item.artistKey) ? -2.5 : 0;
-        const score = item.weight + recentPenalty + artistPenalty + Math.random() * 2.8;
-        return { item, score };
-      });
-      scored.sort((a, b) => b.score - a.score);
-      const pick = scored[0].item;
-      rememberValue(RECENT_SEEDS_KEY, pick.videoId, 30);
-      rememberValue(RECENT_ARTISTS_KEY, pick.artistKey, 5);
-      mixStarted = true;
-
-      // Prefer clicking YT Music's own overlay play button or link (SPA navigation, no reload)
-      window.YTMR?._markUnobtrusivePlay?.();
-      const card = pick.link.closest('ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer');
-      const playEl = card?.querySelector('ytmusic-play-button-renderer');
-      if (playEl && typeof playEl.click === 'function') {
-        playEl.click();
-      } else {
-        pick.link.click();
-      }
-      setTimeout(() => syncCardPlayIcon(document.getElementById(CARD_ID)), 300);
       return;
     }
 
-    const fallback = findFallbackMixLink();
-    if (fallback) {
-      mixStarted = true;
-      window.YTMR?._markUnobtrusivePlay?.();
-      fallback.click();
-      setTimeout(() => syncCardPlayIcon(document.getElementById(CARD_ID)), 300);
+    const seeds = pickDiverseSeeds(pool, 4, new Set());
+    const starter = seeds[0];
+    mixState.active = true;
+    mixState.allSeeds = pool;
+    mixState.usedSeedIds = new Set(seeds.map((s) => s.videoId));
+    mixState.queue = [starter];
+    mixState.index = 0;
+    mixStarted = true;
+
+    seeds.forEach((s) => rememberValue(RECENT_SEEDS_KEY, s.videoId, 40));
+    rememberValue(RECENT_TRACKS_KEY, starter.videoId, 60);
+    rememberValue(RECENT_ARTISTS_KEY, starter.artistKey, 8);
+
+    navigateToWatchTrack(starter.videoId);
+    bindMixPlaybackHooks();
+    setTimeout(() => {
+      syncCardPlayIcon(document.getElementById(CARD_ID));
+      bindMixPlaybackHooks();
+    }, 350);
+
+    const results = await Promise.allSettled(seeds.map((s) => fetchSeedRelated(s.videoId)));
+    const buckets = results
+      .filter((r) => r.status === 'fulfilled' && r.value.length > 0)
+      .map((r) => r.value);
+
+    const existing = new Set(mixState.queue.map((t) => t.videoId));
+    const recent = new Set(loadJsonList(RECENT_TRACKS_KEY));
+    if (buckets.length > 0) {
+      mixState.queue.push(...interleaveMultiSeedBuckets(buckets, existing, recent));
+    } else {
+      const fallbackBucket = seeds.slice(1).concat(pool.filter((p) => !existing.has(p.videoId)));
+      mixState.queue.push(...interleaveMultiSeedBuckets([fallbackBucket], existing, recent));
     }
   }
 
@@ -635,6 +888,7 @@
         mountTimer = setInterval(ensureCard, 1200);
         stateTimer = setInterval(() => {
           syncCardPlayIcon(document.getElementById(CARD_ID));
+          bindMixPlaybackHooks();
         }, 350);
       },
       stop() {
