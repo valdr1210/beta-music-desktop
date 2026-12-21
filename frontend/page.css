@@ -1,0 +1,195 @@
+:root {
+  --ytmr-bar-h: 32px;
+  --ytmr-accent: #eaddff;
+}
+
+/* Transparent rounded window frame (pure Tauri + CSS, no DWM) */
+html,
+body {
+  background: transparent !important;
+  background-color: transparent !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+ytmusic-app {
+  color-scheme: dark;
+  display: block;
+  height: 100vh !important;
+  width: 100vw !important;
+  box-sizing: border-box !important;
+  border-radius: 12px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  background: #0f0f12;
+  clip-path: inset(0 round 12px);
+}
+
+html.ytmr-maximized ytmusic-app {
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
+:root,
+ytmusic-app,
+ytmusic-player-bar,
+#progress-bar.ytmusic-player-bar,
+#volume-slider.ytmusic-player-bar,
+tp-yt-paper-slider,
+tp-yt-paper-progress {
+  --paper-slider-active-color: var(--ytmr-accent) !important;
+  --paper-slider-knob-color: var(--ytmr-accent) !important;
+  --paper-slider-knob-start-color: var(--ytmr-accent) !important;
+  --paper-progress-active-color: var(--ytmr-accent) !important;
+}
+
+#primaryProgress.tp-yt-paper-progress,
+#progress-bar #primaryProgress,
+tp-yt-paper-progress #primaryProgress {
+  background: var(--ytmr-accent) !important;
+  background-color: var(--ytmr-accent) !important;
+  background-image: none !important;
+}
+
+.slider-knob-inner.tp-yt-paper-slider {
+  background-color: var(--ytmr-accent) !important;
+  border-color: var(--ytmr-accent) !important;
+}
+
+/* Keep YouTube Music search box cleanly sized and unclipped */
+ytmusic-search-box {
+  width: var(--ytmr-search-w, 465px) !important;
+  max-width: min(640px, 55vw) !important;
+  min-width: 240px !important;
+  flex: 0 1 auto !important;
+  transition: width 0.12s ease;
+  box-sizing: border-box !important;
+}
+
+ytmusic-search-box .search-box.ytmusic-search-box,
+ytmusic-search-box .search-container.ytmusic-search-box {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+ytmusic-search-box .search-box.ytmusic-search-box {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Offset YouTube Music layout cleanly for 32px custom titlebar without bottom gap or font distortion */
+ytmusic-app-layout {
+  height: 100vh !important;
+}
+
+ytmusic-app-layout > #content {
+  padding-top: var(--ytmr-bar-h) !important;
+}
+
+ytmusic-app-layout > [slot='nav-bar'] {
+  position: fixed !important;
+  top: var(--ytmr-bar-h) !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 12 !important;
+}
+
+#nav-bar-background.ytmusic-app-layout {
+  position: fixed !important;
+  top: var(--ytmr-bar-h) !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: var(--ytmusic-nav-bar-height, 64px) !important;
+  background: var(--ytmusic-brand-background-solid, #030303) !important;
+  opacity: 1 !important;
+  z-index: 11 !important;
+  pointer-events: none !important;
+}
+
+#nav-bar-divider.ytmusic-app-layout {
+  position: fixed !important;
+  top: calc(var(--ytmusic-nav-bar-height, 64px) + var(--ytmr-bar-h)) !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 12 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+ytmusic-app[is-bauhaus-sidenav-enabled] #guide-spacer.ytmusic-app,
+ytmusic-app[is-bauhaus-sidenav-enabled] #mini-guide-spacer.ytmusic-app,
+#guide-spacer.ytmusic-app,
+#mini-guide-spacer.ytmusic-app {
+  margin-top: calc(var(--ytmusic-nav-bar-height, 64px) + var(--ytmr-bar-h)) !important;
+}
+
+@media (max-width: 935px) {
+  ytmusic-app[is-bauhaus-sidenav-enabled] #guide-spacer.ytmusic-app,
+  #guide-spacer.ytmusic-app {
+    margin-top: var(--ytmr-bar-h) !important;
+  }
+}
+
+ytmusic-app-layout > [slot='player-page'] {
+  top: calc(var(--ytmusic-nav-bar-height, 64px) + var(--ytmr-bar-h)) !important;
+  height: calc(
+    100vh - var(--ytmr-bar-h) - var(--ytmusic-nav-bar-height, 64px) -
+      var(--ytmusic-player-bar-height, 72px)
+  ) !important;
+}
+
+ytmusic-guide-renderer {
+  height: calc(
+    100vh - var(--ytmr-bar-h) - var(--ytmusic-nav-bar-height, 64px)
+  ) !important;
+}
+
+/* Hide scrollbars while preserving scrollability */
+* {
+  scrollbar-width: none !important;
+}
+
+::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+
+ytmusic-app {
+  --ytmusic-scrollbar-width: 0px !important;
+}
+
+ytmusic-app-layout > #content,
+ytmusic-browse-response {
+  padding-right: 0 !important;
+  margin-right: 0 !important;
+}
+
+ytmusic-nav-bar {
+  padding-right: 0 !important;
+}
+
+ytmusic-nav-bar .right-content.ytmusic-nav-bar {
+  margin-right: 16px !important;
+}
+
+/* Hide user avatar and nickname above the "Listen again" / "Послушать ещё раз" shelf on Home */
+ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] > ytmusic-thumbnail-renderer,
+ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] .strapline,
+ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
+ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer .strapline,
+ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
+ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer .strapline,
+#ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
+#ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer .strapline {
+  display: none !important;
+}
+
+ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] #content-group,
+ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] #details,
+ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer #content-group,
+ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer #content-group,
+#ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer #content-group {
+  margin-left: 0 !important;
+  padding-left: 0 !important;
+}

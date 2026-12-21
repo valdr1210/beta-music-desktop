@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-update-track"
+description = "Enables the ytmr_update_track command without any pre-configured scope."
+commands.allow = ["ytmr_update_track"]
+
+[[permission]]
+identifier = "deny-ytmr-update-track"
+description = "Denies the ytmr_update_track command without any pre-configured scope."
+commands.deny = ["ytmr_update_track"]

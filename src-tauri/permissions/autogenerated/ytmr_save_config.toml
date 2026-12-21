@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-save-config"
+description = "Enables the ytmr_save_config command without any pre-configured scope."
+commands.allow = ["ytmr_save_config"]
+
+[[permission]]
+identifier = "deny-ytmr-save-config"
+description = "Denies the ytmr_save_config command without any pre-configured scope."
+commands.deny = ["ytmr_save_config"]

@@ -1,0 +1,205 @@
+use crate::config::ConfigState;
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
+
+pub fn apply_autostart(enabled: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            let quoted = format!("\"{}\"", exe.display());
+            let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+            if enabled {
+                let _ = std::process::Command::new("reg")
+                    .args(["add", key, "/v", "YTMRust", "/t", "REG_SZ", "/d", &quoted, "/f"])
+                    .output();
+            } else {
+                let _ = std::process::Command::new("reg")
+                    .args(["delete", key, "/v", "YTMRust", "/f"])
+                    .output();
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
+        if let Some(config_dir) = base {
+            let autostart_dir = config_dir.join("autostart");
+            let desktop_file = autostart_dir.join("better-music.desktop");
+            if enabled {
+                if let Ok(exe) = std::env::current_exe() {
+                    let _ = std::fs::create_dir_all(&autostart_dir);
+                    let content = format!(
+                        "[Desktop Entry]\nType=Application\nName=Better Music\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\n",
+                        exe.display()
+                    );
+                    let _ = std::fs::write(&desktop_file, content);
+                }
+            } else {
+                let _ = std::fs::remove_file(&desktop_file);
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    let _ = enabled;
+}
+
+#[tauri::command]
+pub fn ytmr_get_config(state: State<'_, ConfigState>) -> Value {
+    state.get_all()
+}
+
+#[tauri::command]
+pub fn ytmr_save_config(state: State<'_, ConfigState>, patch: Value) -> Value {
+    state.replace_merged(patch)
+}
+
+#[tauri::command]
+pub fn ytmr_window_action(app: AppHandle, action: String) -> Value {
+    let Some(win) = app.get_webview_window("main") else {
+        return Value::Null;
+    };
+    match action.as_str() {
+        "minimize" => {
+            let _ = win.minimize();
+            Value::Null
+        }
+        "toggle_maximize" => {
+            let is_max = win.is_maximized().unwrap_or(false);
+            if is_max {
+                let _ = win.unmaximize();
+            } else {
+                let _ = win.maximize();
+            }
+            json!(!is_max)
+        }
+        "is_maximized" => json!(win.is_maximized().unwrap_or(false)),
+        "close" => {
+            let _ = win.close();
+            Value::Null
+        }
+        "start_dragging" => {
+            let _ = win.start_dragging();
+            Value::Null
+        }
+        "reload" => {
+            let _ = win.eval("window.location.reload()");
+            Value::Null
+        }
+        "restart" => {
+            app.restart();
+        }
+        "devtools" => {
+            #[cfg(debug_assertions)]
+            if win.is_devtools_open() {
+                win.close_devtools();
+            } else {
+                win.open_devtools();
+            }
+            Value::Null
+        }
+        _ => Value::Null,
+    }
+}
+
+#[tauri::command]
+pub fn ytmr_update_track(app: AppHandle, title: String, artist: String, paused: bool) {
+    let display = if title.is_empty() {
+        "Better Music".to_string()
+    } else if artist.is_empty() {
+        format!("{title} — Better Music")
+    } else {
+        format!("{title} — {artist}")
+    };
+
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_title(&display);
+    }
+    crate::tray::set_tray_tooltip(&app, &display);
+    crate::tray::update_tray_track(&app, &title, &artist, paused);
+}
+
+#[tauri::command]
+pub fn ytmr_tray_action(app: AppHandle, action: String) {
+    crate::tray::handle_tray_action(&app, &action);
+}
+
+#[tauri::command]
+pub fn ytmr_tray_get_state(app: AppHandle) -> Value {
+    crate::tray::get_tray_state_json(&app)
+}
+
+#[tauri::command]
+pub fn ytmr_set_system_option(
+    app: AppHandle,
+    state: State<'_, ConfigState>,
+    key: String,
+    value: Value,
+) -> Value {
+    match key.as_str() {
+        "alwaysOnTop" => {
+            let b = value.as_bool().unwrap_or(false);
+            state.set_path("system.alwaysOnTop", json!(b));
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.set_always_on_top(b);
+            }
+        }
+        "tray" => {
+            let b = value.as_bool().unwrap_or(false);
+            state.set_path("system.tray", json!(b));
+            let _ = crate::tray::ensure_tray(&app);
+        }
+        "trayClickPlayPause" => {
+            let b = value.as_bool().unwrap_or(false);
+            state.set_path("system.trayClickPlayPause", json!(b));
+        }
+        "startAtLogin" => {
+            let b = value.as_bool().unwrap_or(false);
+            state.set_path("system.startAtLogin", json!(b));
+            apply_autostart(b);
+        }
+        "resumeLastTrack" => {
+            let b = value.as_bool().unwrap_or(true);
+            state.set_path("system.resumeLastTrack", json!(b));
+        }
+        "accentColor" => {
+            if let Some(color) = value.as_str() {
+                state.set_path("system.accentColor", json!(color));
+            }
+        }
+        "gruvboxAccent" => {
+            if let Some(color) = value.as_str() {
+                state.set_path("system.gruvboxAccent", json!(color));
+            }
+        }
+        "language" => {
+            if let Some(lang) = value.as_str() {
+                state.set_path("system.language", json!(lang));
+            }
+        }
+        "proxy" => {
+            if let Some(proxy) = value.as_str() {
+                let trimmed = proxy.trim();
+                let normalized = if trimmed.is_empty() { "system" } else { trimmed };
+                state.set_path("system.proxy", json!(normalized));
+            }
+        }
+        "openConfig" => {
+            let path = state.file_path.to_string_lossy().to_string();
+            let _ = app.opener().open_path(path, None::<&str>);
+        }
+        _ => {}
+    }
+    state.get_all()
+}
+
+#[tauri::command]
+pub fn ytmr_open_external(app: AppHandle, url: String) {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        let _ = app.opener().open_url(trimmed, None::<&str>);
+    }
+}

@@ -1,0 +1,307 @@
+use crate::config::ConfigState;
+use serde_json::{json, Value};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::image::Image;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/tray.png");
+const TRAY_PAUSED_ICON_BYTES: &[u8] = include_bytes!("../icons/tray-paused.png");
+
+const MENU_W: f64 = 248.0;
+const MENU_H: f64 = 242.0;
+
+#[derive(Default)]
+pub struct TrayTrackState {
+    inner: Mutex<TrackInfo>,
+}
+
+#[derive(Default)]
+struct TrackInfo {
+    title: String,
+    artist: String,
+    paused: bool,
+    last_opened: Option<Instant>,
+}
+
+fn emit_cmd(app: &AppHandle, cmd: &str) {
+    let _ = app.emit("ytmr:command", json!({ "cmd": cmd }));
+}
+
+fn apply_rounded_corners(win: &tauri::WebviewWindow) {
+    #[cfg(target_os = "windows")]
+    if let Ok(hwnd) = win.hwnd() {
+        #[link(name = "dwmapi")]
+        extern "system" {
+            fn DwmSetWindowAttribute(
+                hwnd: isize,
+                dw_attribute: u32,
+                pv_attribute: *const u32,
+                cb_attribute: u32,
+            ) -> i32;
+        }
+        let preference: u32 = 2; // DWMWCP_ROUND
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd.0 as isize,
+                33, // DWMWA_WINDOW_CORNER_PREFERENCE
+                &preference as *const u32,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = win;
+}
+
+pub fn get_tray_state_json(app: &AppHandle) -> Value {
+    let (title, artist, paused) = app
+        .try_state::<TrayTrackState>()
+        .and_then(|s| {
+            s.inner
+                .lock()
+                .ok()
+                .map(|g| (g.title.clone(), g.artist.clone(), g.paused))
+        })
+        .unwrap_or_default();
+
+    let cfg = app.state::<ConfigState>();
+    let preset = cfg
+        .get_path("plugins.customCss.preset")
+        .as_str()
+        .unwrap_or("none")
+        .to_string();
+    let custom_css_enabled = cfg.get_bool("plugins.customCss.enabled", false);
+    let effective_preset = if custom_css_enabled {
+        preset
+    } else {
+        "none".to_string()
+    };
+    let accent = if effective_preset == "gruvbox" {
+        cfg.get_path("system.gruvboxAccent")
+            .as_str()
+            .unwrap_or("#fabd2f")
+            .to_string()
+    } else {
+        cfg.get_path("system.accentColor")
+            .as_str()
+            .unwrap_or("#eaddff")
+            .to_string()
+    };
+
+    json!({
+        "title": title,
+        "artist": artist,
+        "paused": paused,
+        "accent": accent,
+        "preset": effective_preset,
+    })
+}
+
+pub fn ensure_tray_menu_window(app: &AppHandle) {
+    if app.get_webview_window("tray-menu").is_some() {
+        return;
+    }
+
+    let Ok(win) = WebviewWindowBuilder::new(app, "tray-menu", WebviewUrl::App("tray-menu.html".into()))
+        .title("Better Music Menu")
+        .inner_size(MENU_W, MENU_H)
+        .decorations(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .shadow(true)
+        .visible(false)
+        .focused(false)
+        .background_color(tauri::window::Color(29, 27, 32, 255))
+        .build()
+    else {
+        return;
+    };
+
+    apply_rounded_corners(&win);
+
+    let win_clone = win.clone();
+    let app_for_blur = app.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            let too_soon = app_for_blur
+                .try_state::<TrayTrackState>()
+                .and_then(|s| s.inner.lock().ok().and_then(|g| g.last_opened))
+                .is_some_and(|t| t.elapsed() < Duration::from_millis(250));
+            if !too_soon {
+                let _ = win_clone.hide();
+            }
+        }
+    });
+}
+
+fn toggle_tray_menu(app: &AppHandle, click_pos: PhysicalPosition<f64>) {
+    let Some(win) = app.get_webview_window("tray-menu") else {
+        let app_bg = app.clone();
+        std::thread::spawn(move || ensure_tray_menu_window(&app_bg));
+        return;
+    };
+
+    if win.is_visible().unwrap_or(false) {
+        let _ = win.hide();
+        return;
+    }
+
+    if let Some(state) = app.try_state::<TrayTrackState>() {
+        if let Ok(mut guard) = state.inner.lock() {
+            guard.last_opened = Some(Instant::now());
+        }
+    }
+
+    let state = get_tray_state_json(app);
+    let _ = app.emit_to("tray-menu", "ytmr:tray-state", state);
+
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let win_w = (MENU_W * scale) as i32;
+    let win_h = (MENU_H * scale) as i32;
+    let margin = (8.0 * scale) as i32;
+
+    let mut x = click_pos.x as i32 - win_w / 2;
+    let mut y = click_pos.y as i32 - win_h - margin;
+
+    if let Ok(Some(monitor)) = win.current_monitor() {
+        let mp = monitor.position();
+        let ms = monitor.size();
+        let min_x = mp.x + margin;
+        let max_x = mp.x + ms.width as i32 - win_w - margin;
+        let min_y = mp.y + margin;
+        let max_y = mp.y + ms.height as i32 - win_h - margin;
+
+        x = x.clamp(min_x, max_x.max(min_x));
+        if y < min_y {
+            y = click_pos.y as i32 + margin;
+        }
+        y = y.clamp(min_y, max_y.max(min_y));
+    }
+
+    let _ = win.set_position(PhysicalPosition::new(x, y));
+    let _ = win.set_always_on_top(true);
+    let _ = win.show();
+    let _ = win.set_focus();
+}
+
+pub fn handle_tray_action(app: &AppHandle, action: &str) {
+    let hide_menu = || {
+        if let Some(menu) = app.get_webview_window("tray-menu") {
+            let _ = menu.hide();
+        }
+    };
+
+    match action {
+        "toggle-play" => emit_cmd(app, "toggle-play"),
+        "next" => emit_cmd(app, "next"),
+        "prev" => emit_cmd(app, "prev"),
+        "plugins" => {
+            hide_menu();
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+            emit_cmd(app, "open-hub");
+        }
+        "show" => {
+            hide_menu();
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }
+        "hide" => hide_menu(),
+        "quit" => app.exit(0),
+        _ => {}
+    }
+}
+
+pub fn ensure_tray(app: &AppHandle) -> tauri::Result<()> {
+    let cfg = app.state::<ConfigState>();
+    let enabled = cfg.get_bool("system.tray", true);
+
+    if let Some(existing) = app.tray_by_id("main-tray") {
+        let _ = existing.set_visible(enabled);
+        return Ok(());
+    }
+    if !enabled {
+        return Ok(());
+    }
+
+    let icon = Image::from_bytes(TRAY_ICON_BYTES)?;
+
+    TrayIconBuilder::with_id("main-tray")
+        .icon(icon)
+        .tooltip("Better Music")
+        .on_tray_icon_event(|tray, event| {
+            let app = tray.app_handle();
+            match event {
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } => {
+                    let cfg = app.state::<ConfigState>();
+                    if cfg.get_bool("system.trayClickPlayPause", false) {
+                        emit_cmd(app, "toggle-play");
+                    } else if let Some(win) = app.get_webview_window("main") {
+                        if win.is_visible().unwrap_or(false) {
+                            let _ = win.hide();
+                        } else {
+                            let _ = win.show();
+                            let _ = win.unminimize();
+                            let _ = win.set_focus();
+                        }
+                    }
+                }
+                TrayIconEvent::Click {
+                    button: MouseButton::Right,
+                    button_state: MouseButtonState::Up,
+                    position,
+                    ..
+                } => {
+                    toggle_tray_menu(app, position);
+                }
+                _ => {}
+            }
+        })
+        .build(app)?;
+
+    Ok(())
+}
+
+pub fn update_tray_track(app: &AppHandle, title: &str, artist: &str, paused: bool) {
+    if let Some(state) = app.try_state::<TrayTrackState>() {
+        if let Ok(mut guard) = state.inner.lock() {
+            guard.title = title.to_string();
+            guard.artist = artist.to_string();
+            guard.paused = paused;
+        }
+    }
+    set_tray_paused(app, paused);
+    let _ = app.emit_to("tray-menu", "ytmr:tray-state", get_tray_state_json(app));
+}
+
+pub fn set_tray_paused(app: &AppHandle, paused: bool) {
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let bytes = if paused {
+            TRAY_PAUSED_ICON_BYTES
+        } else {
+            TRAY_ICON_BYTES
+        };
+        if let Ok(icon) = Image::from_bytes(bytes) {
+            let _ = tray.set_icon(Some(icon));
+        }
+    }
+}
+
+pub fn set_tray_tooltip(app: &AppHandle, text: &str) {
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_tooltip(Some(text));
+    }
+}

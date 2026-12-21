@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Better Music Tray Menu</title>
+  <style>
+    :root {
+      --bg: #1d1b20;
+      --surface: #25222d;
+      --surface-high: #2d2937;
+      --border: #49454f;
+      --text: #e6e1e5;
+      --text-muted: #cac4d0;
+      --accent: #eaddff;
+      --on-accent: #1d1b20;
+      --danger: #f2b8b5;
+      --danger-bg: rgba(242, 184, 181, 0.14);
+    }
+    html.gruvbox {
+      --bg: #1d2021;
+      --surface: #282828;
+      --surface-high: #3c3836;
+      --border: #504945;
+      --text: #ebdbb2;
+      --text-muted: #a89984;
+      --accent: #fabd2f;
+      --on-accent: #1d2021;
+      --danger: #fb4934;
+      --danger-bg: rgba(251, 73, 52, 0.14);
+    }
+    html.oled {
+      --bg: #000000;
+      --surface: #0f0f12;
+      --surface-high: #1a1a1f;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #e6e1e5;
+      --text-muted: #a6a0a8;
+      --on-accent: #0f0f12;
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
+      font-size: 13px;
+    }
+    .menu {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 10px;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .now-playing {
+      padding: 4px 6px 2px;
+      min-width: 0;
+    }
+    .track-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.3;
+    }
+    .track-artist {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+      line-height: 1.25;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px;
+      background: var(--surface);
+      border-radius: 14px;
+      margin-top: 2px;
+    }
+    .ctrl-btn {
+      flex: 1;
+      height: 34px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.14s ease, transform 0.1s ease;
+    }
+    .ctrl-btn:hover {
+      background: var(--surface-high);
+    }
+    .ctrl-btn:active {
+      transform: scale(0.95);
+    }
+    .ctrl-btn.primary {
+      flex: 1.35;
+      background: var(--accent);
+      color: var(--on-accent);
+      border-radius: 12px;
+    }
+    .ctrl-btn.primary:hover {
+      filter: brightness(1.06);
+    }
+    .ctrl-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+    .sep {
+      height: 1px;
+      background: var(--border);
+      opacity: 0.55;
+      margin: 2px 4px;
+    }
+    .item {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .item:hover {
+      background: var(--surface-high);
+    }
+    .item svg {
+      width: 17px;
+      height: 17px;
+      fill: currentColor;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .item:hover svg {
+      color: var(--text);
+    }
+    .item.danger:hover {
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+    .item.danger:hover svg {
+      color: var(--danger);
+    }
+  </style>
+</head>
+<body>
+  <div class="menu">
+    <div class="now-playing">
+      <div class="track-title" id="track-title">Better Music</div>
+      <div class="track-artist" id="track-artist">Ничего не играет</div>
+    </div>
+
+    <div class="controls">
+      <button class="ctrl-btn" data-action="prev" title="Предыдущий трек">
+        <svg viewBox="0 -960 960 960"><path d="M220-240v-480h80v480h-80Zm520 0L380-480l360-240v480Z"/></svg>
+      </button>
+      <button class="ctrl-btn primary" data-action="toggle-play" id="btn-play" title="Воспроизвести / Пауза">
+        <svg viewBox="0 -960 960 960" id="icon-play"><path d="M320-200v-560l440 280-440 280Z"/></svg>
+      </button>
+      <button class="ctrl-btn" data-action="next" title="Следующий трек">
+        <svg viewBox="0 -960 960 960"><path d="M660-240v-480h80v480h-80Zm-440 0v-480l360 240-360 240Z"/></svg>
+      </button>
+    </div>
+
+    <div class="sep"></div>
+
+    <button class="item" data-action="plugins">
+      <svg viewBox="0 -960 960 960"><path d="M320-160q-33 0-56.5-23.5T240-240v-120h-40q-33 0-56.5-23.5T120-440v-80q0-33 23.5-56.5T200-600h40v-120q0-33 23.5-56.5T320-800h120v-40q0-33 23.5-56.5T520-920h80q33 0 56.5 23.5T680-840v40h120q33 0 56.5 23.5T880-720v120h40q33 0 56.5 23.5T1000-520v80q0 33-23.5 56.5T920-360h-40v120q0 33-23.5 56.5T800-160H320Zm0-80h480v-480H320v480Z"/></svg>
+      <span>Расширения и темы</span>
+    </button>
+
+    <button class="item" data-action="show">
+      <svg viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z"/></svg>
+      <span>Показать окно</span>
+    </button>
+
+    <div class="sep"></div>
+
+    <button class="item danger" data-action="quit">
+      <svg viewBox="0 -960 960 960"><path d="M480-480q-17 0-28.5-11.5T440-520v-320q0-17 11.5-28.5T480-880q17 0 28.5 11.5T520-840v320q0 17-11.5 28.5T480-480Zm0 360q-75 0-140.5-28.5t-114-77q-48.5-48.5-77-114T120-480q0-61 20-118.5T198-704q11-14 28-13.5t29 13.5q11 11 10 27t-11 29q-27 35-40.5 77.5T200-480q0 117 81.5 198.5T480-200q117 0 198.5-81.5T760-480q0-48-13.5-90.5T706-648q-10-13-11-29t10-27q12-13 29-13.5t28 13.5q38 48 58 105.5T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Z"/></svg>
+      <span>Выход</span>
+    </button>
+  </div>
+
+  <script>
+    const PLAY_PATH = 'M320-200v-560l440 280-440 280Z';
+    const PAUSE_PATH = 'M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Z';
+
+    const titleEl = document.getElementById('track-title');
+    const artistEl = document.getElementById('track-artist');
+    const iconPlayEl = document.getElementById('icon-play');
+
+    function applyState(state) {
+      if (!state) return;
+      const root = document.documentElement;
+      root.classList.remove('gruvbox', 'oled');
+      if (state.preset === 'gruvbox') {
+        root.classList.add('gruvbox');
+      } else if (state.preset === 'oled') {
+        root.classList.add('oled');
+      }
+      if (state.accent) {
+        root.style.setProperty('--accent', state.accent);
+      }
+      titleEl.textContent = state.title || 'Better Music';
+      artistEl.textContent = state.artist || (state.title ? '' : 'Ничего не играет');
+      iconPlayEl.innerHTML = `<path d="${state.paused ? PLAY_PATH : PAUSE_PATH}"/>`;
+    }
+
+    function invoke(cmd, args) {
+      return window.__TAURI__?.core?.invoke(cmd, args || {});
+    }
+
+    document.querySelectorAll('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        invoke('ytmr_tray_action', { action: btn.dataset.action });
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        invoke('ytmr_tray_action', { action: 'hide' });
+      }
+    });
+
+    if (window.__TAURI__?.event?.listen) {
+      window.__TAURI__.event.listen('ytmr:tray-state', (e) => applyState(e.payload));
+    }
+
+    invoke('ytmr_tray_get_state').then(applyState).catch(() => {});
+  </script>
+</body>
+</html>

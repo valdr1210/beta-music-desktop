@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main capability for YouTube Music Rust client",
+  "windows": ["main"],
+  "remote": {
+    "urls": [
+      "https://music.youtube.com/*",
+      "https://*.youtube.com/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:default",
+    "core:window:allow-start-dragging",
+    "core:webview:default",
+    "opener:default",
+    "global-shortcut:default",
+    "allow-ytmr-get-config",
+    "allow-ytmr-save-config",
+    "allow-ytmr-window-action",
+    "allow-ytmr-update-track",
+    "allow-ytmr-set-system-option",
+    "allow-ytmr-open-external"
+  ]
+}
