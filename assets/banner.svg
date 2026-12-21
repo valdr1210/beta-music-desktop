@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" fill="none">
+  <defs>
+    <radialGradient id="waveA" cx="0.22" cy="0.3" r="0.65">
+      <stop offset="0%" stop-color="#8A63D2" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#1D1B20" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="waveB" cx="0.82" cy="0.72" r="0.58">
+      <stop offset="0%" stop-color="#EADDFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1D1B20" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="cardClip">
+      <rect width="1200" height="320" rx="24"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#cardClip)">
+    <rect width="1200" height="320" fill="#141218"/>
+    <rect width="1200" height="320" fill="url(#waveA)"/>
+    <rect width="1200" height="320" fill="url(#waveB)"/>
+    <rect x="0.75" y="0.75" width="1198.5" height="318.5" rx="23.25" stroke="#49454F" stroke-opacity="0.55" stroke-width="1.5"/>
+
+    <!-- Better Music thin mark -->
+    <g transform="translate(88, 100)">
+      <circle cx="60" cy="60" r="56" fill="#1D1B20" stroke="#938F99" stroke-width="3.2"/>
+      <circle cx="60" cy="60" r="46" stroke="#938F99" stroke-width="2.6" stroke-dasharray="14 10" stroke-linecap="round"/>
+      <path d="M49 41 L80 60 L49 79 Z" fill="#EADDFF" stroke="#EADDFF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+    </g>
+
+    <text x="242" y="152" fill="#E6E1E5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="700" letter-spacing="-1.2">Better Music Desktop</text>
+    <text x="244" y="196" fill="#CAC4D0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="400">YouTube Music client on Rust and Tauri v2 for Windows and Linux</text>
+
+    <g transform="translate(244, 224)">
+      <rect width="110" height="32" rx="16" fill="#25222D" stroke="#49454F" stroke-width="1"/>
+      <text x="55" y="21" text-anchor="middle" fill="#EADDFF" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600">Windows</text>
+
+      <rect x="122" y="0" width="164" height="32" rx="16" fill="#25222D" stroke="#49454F" stroke-width="1"/>
+      <text x="204" y="21" text-anchor="middle" fill="#EADDFF" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600">DEB · RPM · AppImage</text>
+
+      <rect x="298" y="0" width="128" height="32" rx="16" fill="#25222D" stroke="#49454F" stroke-width="1"/>
+      <text x="362" y="21" text-anchor="middle" fill="#CAC4D0" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="500">Rust · Tauri v2</text>
+    </g>
+  </g>
+</svg>
