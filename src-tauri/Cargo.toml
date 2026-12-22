@@ -1,7 +1,11 @@
 [package]
 name = "beta-music"
 version = "1.2.1"
-description = "Ultra-lightweight YouTube Music Desktop on Rust + Tauri v2"
+description = "YouTube Music desktop client with themes, synced lyrics, SponsorBlock, and multi-seed mixes"
+authors = ["mmsalww"]
+license = "MIT"
+homepage = "https://bettermusic.abrdns.com/"
+repository = "https://github.com/valdr1210/beta-music-desktop"
 edition = "2021"
 
 [lib]

@@ -16,6 +16,12 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "mmsalww",
+    "homepage": "https://bettermusic.abrdns.com/",
+    "license": "MIT",
+    "category": "Music",
+    "shortDescription": "YouTube Music desktop client",
+    "longDescription": "Lightweight YouTube Music desktop client with customizable Material Design 3 themes, synced lyrics, SponsorBlock, and multi-seed Your Mix recommendations.",
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"
