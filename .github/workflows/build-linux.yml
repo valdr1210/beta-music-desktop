@@ -40,7 +40,7 @@ jobs:
         run: cargo install tauri-cli --version "^2" --locked
 
       - name: Build Linux bundles
-        run: cargo tauri build --bundles deb,rpm,appimage
+        run: cargo tauri build --bundles deb,rpm,appimage --config '{"productName":"Beta Music"}'
         working-directory: src-tauri
 
       - name: Upload DEB, RPM & AppImage
