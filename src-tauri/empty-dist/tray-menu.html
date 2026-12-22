@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <title>Better Music Tray Menu</title>
+  <title>βeta Music Tray Menu</title>
   <style>
     :root {
       --bg: #1d1b20;
@@ -177,7 +177,7 @@
 <body>
   <div class="menu">
     <div class="now-playing">
-      <div class="track-title" id="track-title">Better Music</div>
+      <div class="track-title" id="track-title">βeta Music</div>
       <div class="track-artist" id="track-artist">Ничего не играет</div>
     </div>
 
@@ -233,7 +233,7 @@
       if (state.accent) {
         root.style.setProperty('--accent', state.accent);
       }
-      titleEl.textContent = state.title || 'Better Music';
+      titleEl.textContent = state.title || 'βeta Music';
       artistEl.textContent = state.artist || (state.title ? '' : 'Ничего не играет');
       iconPlayEl.innerHTML = `<path d="${state.paused ? PLAY_PATH : PAUSE_PATH}"/>`;
     }

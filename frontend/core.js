@@ -355,8 +355,37 @@
       this._booted = true;
 
       // Apply UI & theme immediately from preloaded config (zero delay)
-      this.initUI?.();
+      if (this.ensureUI) this.ensureUI();
+      else this.initUI?.();
       this.applyAccentColor();
+      if (!this._uiGuardInstalled) {
+        this._uiGuardInstalled = true;
+        const syncScrollState = () => {
+          const appEl = document.querySelector('ytmusic-app');
+          const top = Math.max(
+            window.scrollY || 0,
+            document.documentElement?.scrollTop || 0,
+            appEl?.scrollTop || 0,
+          );
+          document.documentElement?.classList.toggle('ytmr-scrolled', top > 8);
+        };
+        window.addEventListener('scroll', syncScrollState, { passive: true, capture: true });
+        syncScrollState();
+        const repair = () => {
+          try {
+            this.ensureUI?.();
+            this.applyAccentColor?.();
+            syncScrollState();
+          } catch (_) {}
+        };
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', repair, { once: true });
+        }
+        window.addEventListener('load', repair);
+        window.addEventListener('pageshow', repair);
+        window.addEventListener('yt-navigate-finish', repair);
+        setInterval(repair, 1500);
+      }
       const earlyCssPlg = plugins.get('newDesign');
       if (earlyCssPlg && this.getPluginConfig('newDesign').enabled) {
         try {

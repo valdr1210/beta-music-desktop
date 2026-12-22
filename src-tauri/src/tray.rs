@@ -23,6 +23,7 @@ struct TrackInfo {
     artist: String,
     paused: bool,
     last_opened: Option<Instant>,
+    last_paused: Option<bool>,
 }
 
 fn emit_cmd(app: &AppHandle, cmd: &str) {
@@ -67,13 +68,25 @@ pub fn get_tray_state_json(app: &AppHandle) -> Value {
         .unwrap_or_default();
 
     let cfg = app.state::<ConfigState>();
-    let preset = cfg
-        .get_path("plugins.customCss.preset")
-        .as_str()
-        .unwrap_or("none")
-        .to_string();
-    let custom_css_enabled = cfg.get_bool("plugins.customCss.enabled", false);
-    let effective_preset = if custom_css_enabled {
+    let new_design_enabled = cfg.get_bool("plugins.newDesign.enabled", false);
+    let (design_enabled, preset) = if new_design_enabled {
+        (
+            true,
+            cfg.get_path("plugins.newDesign.preset")
+                .as_str()
+                .unwrap_or("oled")
+                .to_string(),
+        )
+    } else {
+        (
+            cfg.get_bool("plugins.customCss.enabled", false),
+            cfg.get_path("plugins.customCss.preset")
+                .as_str()
+                .unwrap_or("none")
+                .to_string(),
+        )
+    };
+    let effective_preset = if design_enabled {
         preset
     } else {
         "none".to_string()
@@ -105,7 +118,7 @@ pub fn ensure_tray_menu_window(app: &AppHandle) {
     }
 
     let Ok(win) = WebviewWindowBuilder::new(app, "tray-menu", WebviewUrl::App("tray-menu.html".into()))
-        .title("Better Music Menu")
+        .title("βeta Music Menu")
         .inner_size(MENU_W, MENU_H)
         .decorations(false)
         .resizable(false)
@@ -139,8 +152,8 @@ pub fn ensure_tray_menu_window(app: &AppHandle) {
 
 fn toggle_tray_menu(app: &AppHandle, click_pos: PhysicalPosition<f64>) {
     let Some(win) = app.get_webview_window("tray-menu") else {
-        let app_bg = app.clone();
-        std::thread::spawn(move || ensure_tray_menu_window(&app_bg));
+        let app_main = app.clone();
+        let _ = app.run_on_main_thread(move || ensure_tray_menu_window(&app_main));
         return;
     };
 
@@ -223,7 +236,7 @@ pub fn handle_tray_action(app: &AppHandle, action: &str) {
 
 pub fn ensure_tray(app: &AppHandle) -> tauri::Result<()> {
     let cfg = app.state::<ConfigState>();
-    let enabled = cfg.get_bool("system.tray", true);
+    let enabled = cfg.get_bool("system.tray", false);
 
     if let Some(existing) = app.tray_by_id("main-tray") {
         let _ = existing.set_visible(enabled);
@@ -237,7 +250,7 @@ pub fn ensure_tray(app: &AppHandle) -> tauri::Result<()> {
 
     TrayIconBuilder::with_id("main-tray")
         .icon(icon)
-        .tooltip("Better Music")
+        .tooltip("βeta Music")
         .on_tray_icon_event(|tray, event| {
             let app = tray.app_handle();
             match event {
@@ -250,7 +263,9 @@ pub fn ensure_tray(app: &AppHandle) -> tauri::Result<()> {
                     if cfg.get_bool("system.trayClickPlayPause", false) {
                         emit_cmd(app, "toggle-play");
                     } else if let Some(win) = app.get_webview_window("main") {
-                        if win.is_visible().unwrap_or(false) {
+                        let visible = win.is_visible().unwrap_or(false);
+                        let minimized = win.is_minimized().unwrap_or(false);
+                        if visible && !minimized {
                             let _ = win.hide();
                         } else {
                             let _ = win.show();
@@ -288,14 +303,24 @@ pub fn update_tray_track(app: &AppHandle, title: &str, artist: &str, paused: boo
 }
 
 pub fn set_tray_paused(app: &AppHandle, paused: bool) {
+    if let Some(state) = app.try_state::<TrayTrackState>() {
+        if let Ok(mut guard) = state.inner.lock() {
+            if guard.last_paused == Some(paused) {
+                return;
+            }
+            guard.last_paused = Some(paused);
+        }
+    }
     if let Some(tray) = app.tray_by_id("main-tray") {
-        let bytes = if paused {
-            TRAY_PAUSED_ICON_BYTES
+        let icon = if paused {
+            static PAUSED_ICON: std::sync::OnceLock<Option<Image<'static>>> = std::sync::OnceLock::new();
+            PAUSED_ICON.get_or_init(|| Image::from_bytes(TRAY_PAUSED_ICON_BYTES).ok())
         } else {
-            TRAY_ICON_BYTES
+            static PLAY_ICON: std::sync::OnceLock<Option<Image<'static>>> = std::sync::OnceLock::new();
+            PLAY_ICON.get_or_init(|| Image::from_bytes(TRAY_ICON_BYTES).ok())
         };
-        if let Ok(icon) = Image::from_bytes(bytes) {
-            let _ = tray.set_icon(Some(icon));
+        if let Some(img) = icon.as_ref() {
+            let _ = tray.set_icon(Some(img.clone()));
         }
     }
 }

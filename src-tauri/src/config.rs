@@ -115,23 +115,50 @@ impl ConfigState {
         let file_path = dir.join("ytm-rust-config.json");
         let mut data = default_config();
 
+        let mut needs_initial_write = false;
         if let Ok(raw) = fs::read_to_string(&file_path) {
             if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
                 deep_merge(&mut data, &parsed);
+            } else {
+                // Backup corrupt config with timestamp so previous backups are never overwritten
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let bak = dir.join(format!("ytm-rust-config.corrupt.{stamp}.bak"));
+                if let Err(e) = fs::write(&bak, &raw) {
+                    eprintln!("[YTMR] Failed to backup corrupt config: {e}");
+                }
             }
-        } else if let Ok(s) = serde_json::to_string_pretty(&data) {
-            let _ = fs::write(&file_path, s);
+        } else {
+            needs_initial_write = true;
         }
 
-        Self {
-            data: Mutex::new(data),
+        let state = Self {
+            data: Mutex::new(data.clone()),
             file_path,
+        };
+        if needs_initial_write {
+            state.write_disk(&data);
         }
+        state
     }
 
     fn write_disk(&self, val: &Value) {
         if let Ok(s) = serde_json::to_string_pretty(val) {
-            let _ = fs::write(&self.file_path, s);
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tmp = self.file_path.with_extension(format!("json.{}.{}.tmp", std::process::id(), stamp));
+            if let Err(e) = fs::write(&tmp, &s) {
+                eprintln!("[YTMR] Failed to write temp config: {e}");
+                return;
+            }
+            if let Err(e) = fs::rename(&tmp, &self.file_path) {
+                eprintln!("[YTMR] Failed to replace config atomically: {e}");
+                let _ = fs::remove_file(&tmp);
+            }
         }
     }
 

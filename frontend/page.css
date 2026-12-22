@@ -101,10 +101,15 @@ ytmusic-app-layout > [slot='nav-bar'] {
   left: 0 !important;
   right: 0 !important;
   height: var(--ytmusic-nav-bar-height, 64px) !important;
-  background: var(--ytmusic-brand-background-solid, #030303) !important;
-  opacity: 1 !important;
+  background: #030303 !important;
+  opacity: 0 !important;
+  transition: opacity 180ms ease !important;
   z-index: 11 !important;
   pointer-events: none !important;
+}
+
+html.ytmr-scrolled #nav-bar-background.ytmusic-app-layout {
+  opacity: 1 !important;
 }
 
 #nav-bar-divider.ytmusic-app-layout {
@@ -173,23 +178,23 @@ ytmusic-nav-bar .right-content.ytmusic-nav-bar {
   margin-right: 16px !important;
 }
 
-/* Hide user avatar and nickname above the "Listen again" / "Послушать ещё раз" shelf on Home */
-ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] > ytmusic-thumbnail-renderer,
-ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] .strapline,
-ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
-ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer .strapline,
-ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
-ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer .strapline,
-#ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
-#ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer .strapline {
+/* Hide user avatar and nickname above "Listen again" ONLY when New Design is enabled */
+body.ytmr-new-design ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] > ytmusic-thumbnail-renderer,
+body.ytmr-new-design ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] .strapline,
+body.ytmr-new-design ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
+body.ytmr-new-design ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer .strapline,
+body.ytmr-new-design ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
+body.ytmr-new-design ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer .strapline,
+body.ytmr-new-design #ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer > ytmusic-thumbnail-renderer,
+body.ytmr-new-design #ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer .strapline {
   display: none !important;
 }
 
-ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] #content-group,
-ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] #details,
-ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer #content-group,
-ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer #content-group,
-#ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer #content-group {
+body.ytmr-new-design ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] #content-group,
+body.ytmr-new-design ytmusic-carousel-shelf-basic-header-renderer[data-ytmr-hide-user="1"] #details,
+body.ytmr-new-design ytmusic-browse-response[browse-id="FEmusic_home"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer #content-group,
+body.ytmr-new-design ytmusic-browse-response[page-type="MUSIC_PAGE_TYPE_HOME"] #contents > ytmusic-carousel-shelf-renderer:first-of-type ytmusic-carousel-shelf-basic-header-renderer #content-group,
+body.ytmr-new-design #ytmr-your-mix-card + ytmusic-carousel-shelf-renderer ytmusic-carousel-shelf-basic-header-renderer #content-group {
   margin-left: 0 !important;
   padding-left: 0 !important;
 }

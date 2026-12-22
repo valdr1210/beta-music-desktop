@@ -60,15 +60,19 @@
     });
 
   const parseHexRgb = (hex) => {
-    const clean = String(hex || '').replace('#', '');
-    if (clean.length === 6) {
-      return {
-        r: parseInt(clean.slice(0, 2), 16) || 255,
-        g: parseInt(clean.slice(2, 4), 16) || 78,
-        b: parseInt(clean.slice(4, 6), 16) || 107,
-      };
+    let clean = String(hex || '').replace('#', '');
+    if (clean.length === 3) {
+      clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
     }
-    return { r: 255, g: 78, b: 107 };
+    if (clean.length === 6) {
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+        return { r, g, b };
+      }
+    }
+    return { r: 234, g: 221, b: 255 };
   };
 
   const applyVisuals = (cfg) => {
@@ -167,6 +171,8 @@
     }
   };
 
+  let colorToken = 0;
+
   window.YTMR.registerPlugin({
     id: 'themes',
     category: 'theme',
@@ -197,11 +203,16 @@
     start(cfg) {
       applyVisuals(cfg);
       unsubTrack = window.YTMR.onTrackChange(async (track) => {
-        currentColor = await extractColor(track.artwork);
+        const myToken = ++colorToken;
+        const c = await extractColor(track.artwork);
+        if (myToken !== colorToken) return;
+        currentColor = c;
         applyVisuals(window.YTMR.getPluginConfig('themes'));
       });
       if (window.YTMR.track?.artwork) {
+        const myToken = ++colorToken;
         extractColor(window.YTMR.track.artwork).then((c) => {
+          if (myToken !== colorToken) return;
           currentColor = c;
           applyVisuals(window.YTMR.getPluginConfig('themes'));
         });
@@ -211,7 +222,9 @@
       applyVisuals(cfg);
     },
     stop() {
+      colorToken += 1;
       unsubTrack?.();
+      unsubTrack = null;
       styleEl?.remove();
       styleEl = null;
       glowEl?.remove();

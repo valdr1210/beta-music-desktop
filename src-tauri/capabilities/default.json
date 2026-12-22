@@ -5,8 +5,7 @@
   "windows": ["main"],
   "remote": {
     "urls": [
-      "https://music.youtube.com/*",
-      "https://*.youtube.com/*"
+      "https://music.youtube.com/*"
     ]
   },
   "permissions": [

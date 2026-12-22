@@ -86,10 +86,12 @@
       )?.textContent ||
       document.title.replace(/\s*-\s*YouTube Music.*$/i, '') ||
       'playlist';
-    return raw
+    const clean = raw
       .trim()
       .replace(/[\\/:*?"<>|]+/g, '_')
+      .replace(/[. ]+$/g, '')
       .slice(0, 64) || 'playlist';
+    return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(clean) ? `_${clean}` : clean;
   };
 
   const formatTracks = (tracks, format) => {
@@ -97,7 +99,11 @@
       return JSON.stringify(tracks, null, 2);
     }
     if (format === 'csv') {
-      const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+      const esc = (v) => {
+        let s = String(v || '');
+        if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
       const rows = ['Title,Artist,Album,URL'];
       tracks.forEach((t) => {
         rows.push([esc(t.title), esc(t.artist), esc(t.album), esc(t.url)].join(','));
@@ -148,6 +154,7 @@
       } catch {
         const ta = document.createElement('textarea');
         ta.value = content;
+        ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
         document.body.appendChild(ta);
         ta.select();
         document.execCommand('copy');

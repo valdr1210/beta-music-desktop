@@ -84,8 +84,8 @@ pub fn run() {
             let raw_h = cfg.get_f64("window.height", 780.0);
             let width = if raw_w < 700.0 { 1240.0 } else { raw_w };
             let height = if raw_h < 500.0 { 780.0 } else { raw_h };
-            let pos_x = cfg.get_f64("window.x", -1.0);
-            let pos_y = cfg.get_f64("window.y", -1.0);
+            let pos_x = cfg.get_f64("window.x", f64::NAN);
+            let pos_y = cfg.get_f64("window.y", f64::NAN);
             let maximized = cfg.get_bool("window.maximized", false);
             let always_on_top = cfg.get_bool("system.alwaysOnTop", false);
             let proxy_cfg = cfg
@@ -133,7 +133,7 @@ pub fn run() {
             let url: tauri::Url = "https://music.youtube.com".parse().unwrap();
 
             let mut builder = WebviewWindowBuilder::new(handle, "main", WebviewUrl::External(url))
-                .title("Better Music")
+                .title("βeta Music")
                 .inner_size(width, height)
                 .min_inner_size(520.0, 400.0)
                 .always_on_top(always_on_top)
@@ -142,7 +142,10 @@ pub fn run() {
                 .shadow(false)
                 .initialization_script(&preload_script);
 
-            let mut browser_args: Vec<&str> = vec!["--autoplay-policy=no-user-gesture-required"];
+            let mut browser_args: Vec<&str> = vec![
+                "--autoplay-policy=no-user-gesture-required",
+                "--enable-gpu-rasterization",
+            ];
             if proxy_cfg.eq_ignore_ascii_case("off")
                 || proxy_cfg.eq_ignore_ascii_case("none")
                 || proxy_cfg.eq_ignore_ascii_case("direct")
@@ -155,7 +158,7 @@ pub fn run() {
             }
             builder = builder.additional_browser_args(&browser_args.join(" "));
 
-            if pos_x >= 0.0 && pos_y >= 0.0 {
+            if pos_x.is_finite() && pos_y.is_finite() && pos_x > -32000.0 && pos_y > -32000.0 {
                 builder = builder.position(pos_x, pos_y);
             } else {
                 builder = builder.center();
@@ -168,7 +171,7 @@ pub fn run() {
                         && payload
                             .url()
                             .host_str()
-                            .is_some_and(|h| h.ends_with("music.youtube.com"))
+                            .is_some_and(|h| h == "music.youtube.com" || h.ends_with(".music.youtube.com"))
                     {
                         let script = format!(
                             "if (!window.__YTMR_APP_LOADED__) {{ window.__YTMR_APP_LOADED__ = true; {APP_JS} }}"
@@ -185,8 +188,10 @@ pub fn run() {
                     {
                         tauri::webview::NewWindowResponse::Allow
                     } else {
-                        use tauri_plugin_opener::OpenerExt;
-                        let _ = app_for_popup.opener().open_url(url.as_str(), None::<&str>);
+                        if matches!(url.scheme(), "http" | "https") {
+                            use tauri_plugin_opener::OpenerExt;
+                            let _ = app_for_popup.opener().open_url(url.as_str(), None::<&str>);
+                        }
                         tauri::webview::NewWindowResponse::Deny
                     }
                 })
@@ -197,7 +202,9 @@ pub fn run() {
             }
 
             let _ = tray::ensure_tray(handle);
-            tray::ensure_tray_menu_window(handle);
+            if handle.state::<ConfigState>().get_bool("system.tray", false) {
+                tray::ensure_tray_menu_window(handle);
+            }
 
             for code in [
                 Code::MediaPlayPause,
@@ -240,7 +247,7 @@ pub fn run() {
                             if let Ok(scale) = win_clone.scale_factor() {
                                 let lx = (*x as f64 / scale).round() as i64;
                                 let ly = (*y as f64 / scale).round() as i64;
-                                if lx > -100 && ly > -100 {
+                                if lx > -32000 && ly > -32000 {
                                     state.set_path("window.x", json!(lx));
                                     state.set_path("window.y", json!(ly));
                                 }
@@ -251,7 +258,7 @@ pub fn run() {
                         let tray_visible = app_handle
                             .tray_by_id("main-tray")
                             .is_some();
-                        if state.get_bool("system.tray", true) && tray_visible {
+                        if state.get_bool("system.tray", false) && tray_visible {
                             api.prevent_close();
                             let _ = win_clone.hide();
                         }

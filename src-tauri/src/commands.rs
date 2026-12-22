@@ -7,14 +7,18 @@ pub fn apply_autostart(enabled: bool) {
     #[cfg(target_os = "windows")]
     {
         if let Ok(exe) = std::env::current_exe() {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             let quoted = format!("\"{}\"", exe.display());
             let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
             if enabled {
                 let _ = std::process::Command::new("reg")
+                    .creation_flags(CREATE_NO_WINDOW)
                     .args(["add", key, "/v", "YTMRust", "/t", "REG_SZ", "/d", &quoted, "/f"])
                     .output();
             } else {
                 let _ = std::process::Command::new("reg")
+                    .creation_flags(CREATE_NO_WINDOW)
                     .args(["delete", key, "/v", "YTMRust", "/f"])
                     .output();
             }
@@ -27,13 +31,19 @@ pub fn apply_autostart(enabled: bool) {
             .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
         if let Some(config_dir) = base {
             let autostart_dir = config_dir.join("autostart");
-            let desktop_file = autostart_dir.join("better-music.desktop");
+            let desktop_file = autostart_dir.join("beta-music.desktop");
             if enabled {
                 if let Ok(exe) = std::env::current_exe() {
                     let _ = std::fs::create_dir_all(&autostart_dir);
+                    let escaped_exec = exe
+                        .display()
+                        .to_string()
+                        .replace('\\', "\\\\")
+                        .replace('"', "\\\"")
+                        .replace('$', "\\$")
+                        .replace('`', "\\`");
                     let content = format!(
-                        "[Desktop Entry]\nType=Application\nName=Better Music\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\n",
-                        exe.display()
+                        "[Desktop Entry]\nType=Application\nName=βeta Music\nExec=\"{escaped_exec}\"\nX-GNOME-Autostart-enabled=true\n"
                     );
                     let _ = std::fs::write(&desktop_file, content);
                 }
@@ -107,9 +117,9 @@ pub fn ytmr_window_action(app: AppHandle, action: String) -> Value {
 #[tauri::command]
 pub fn ytmr_update_track(app: AppHandle, title: String, artist: String, paused: bool) {
     let display = if title.is_empty() {
-        "Better Music".to_string()
+        "βeta Music".to_string()
     } else if artist.is_empty() {
-        format!("{title} — Better Music")
+        format!("{title} — βeta Music")
     } else {
         format!("{title} — {artist}")
     };
@@ -182,8 +192,16 @@ pub fn ytmr_set_system_option(
         "proxy" => {
             if let Some(proxy) = value.as_str() {
                 let trimmed = proxy.trim();
-                let normalized = if trimmed.is_empty() { "system" } else { trimmed };
-                state.set_path("system.proxy", json!(normalized));
+                let lower = trimmed.to_ascii_lowercase();
+                if trimmed.is_empty() || lower == "system" {
+                    state.set_path("system.proxy", json!("system"));
+                } else if matches!(lower.as_str(), "off" | "none" | "direct") {
+                    state.set_path("system.proxy", json!(lower));
+                } else if let Ok(parsed) = tauri::Url::parse(trimmed) {
+                    if matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h") {
+                        state.set_path("system.proxy", json!(parsed.as_str()));
+                    }
+                }
             }
         }
         "openConfig" => {
@@ -197,9 +215,9 @@ pub fn ytmr_set_system_option(
 
 #[tauri::command]
 pub fn ytmr_open_external(app: AppHandle, url: String) {
-    let trimmed = url.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("https://") || lower.starts_with("http://") {
-        let _ = app.opener().open_url(trimmed, None::<&str>);
+    if let Ok(parsed) = tauri::Url::parse(url.trim()) {
+        if matches!(parsed.scheme(), "http" | "https") {
+            let _ = app.opener().open_url(parsed.as_str(), None::<&str>);
+        }
     }
 }

@@ -4,6 +4,23 @@
   let rafId = 0;
   let dataArr = null;
 
+  let lastBottomSync = 0;
+
+  const syncBottom = () => {
+    if (!canvas) return;
+    const bar = document.querySelector('ytmusic-player-bar');
+    if (bar) {
+      const rect = bar.getBoundingClientRect();
+      if (rect.height > 0 && rect.top < window.innerHeight) {
+        const bottom = Math.max(0, Math.round(window.innerHeight - rect.top));
+        const val = `${bottom}px`;
+        if (canvas.style.bottom !== val) canvas.style.bottom = val;
+        return;
+      }
+    }
+    if (canvas.style.bottom !== '72px') canvas.style.bottom = '72px';
+  };
+
   const ensureCanvas = (cfg) => {
     if (!canvas) {
       canvas = document.createElement('canvas');
@@ -25,6 +42,7 @@
     canvas.style.opacity = String((cfg.opacity ?? 65) / 100);
     canvas.width = window.innerWidth;
     canvas.height = h;
+    syncBottom();
   };
 
   const onResize = () => {
@@ -32,17 +50,31 @@
     const cfg = window.YTMR.getPluginConfig('visualizer');
     canvas.width = window.innerWidth;
     canvas.height = Number(cfg.height || 54);
+    syncBottom();
   };
 
-  const drawFrame = () => {
+  let clearedWhilePaused = false;
+
+  const drawFrame = (now) => {
     rafId = requestAnimationFrame(drawFrame);
     if (!canvas || !ctx) return;
 
+    if (now - lastBottomSync > 300) {
+      lastBottomSync = now;
+      syncBottom();
+    }
+
     const w = canvas.width;
     const h = canvas.height;
+    if (window.YTMR.track?.paused) {
+      if (!clearedWhilePaused) {
+        ctx.clearRect(0, 0, w, h);
+        clearedWhilePaused = true;
+      }
+      return;
+    }
+    clearedWhilePaused = false;
     ctx.clearRect(0, 0, w, h);
-
-    if (window.YTMR.track?.paused) return;
     const analyser = window.YTMR.getAudioAnalyser();
     if (!analyser) return;
 

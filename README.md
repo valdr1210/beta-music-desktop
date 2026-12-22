@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Better Music Desktop" width="100%" />
+  <img src="assets/banner.svg" alt="βeta Music Desktop" width="100%" />
 </p>
 
 A lightweight YouTube Music desktop client built with Rust and Tauri v2. It uses the system webview instead of bundling Chromium, so the binary stays small and startup stays fast.

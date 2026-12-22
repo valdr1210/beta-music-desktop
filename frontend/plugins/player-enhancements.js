@@ -26,9 +26,40 @@
       'Не разворачивает экран очереди при запуске трека из ленты или поиска.',
     defaultConfig: { enabled: true },
     start() {
+      const closeIfOpen = (layout) => {
+        const state = layout?.getAttribute('player-ui-state');
+        if (state === 'PLAYER_PAGE_OPEN') {
+          didClickPlay = false;
+          document.body.classList.add('ytmr-closing-player');
+          const toggleBtn =
+            document.querySelector('ytmusic-player-bar .toggle-player-page-button') ||
+            document.querySelector('.toggle-player-page-button');
+          toggleBtn?.click();
+          setTimeout(() => {
+            document.body.classList.remove('ytmr-closing-player');
+          }, 350);
+          return true;
+        }
+        return false;
+      };
+
       if (window.YTMR) {
         window.YTMR._markUnobtrusivePlay = () => {
           didClickPlay = true;
+          document.body.classList.add('ytmr-closing-player');
+          [80, 220, 480, 800].forEach((delay) => {
+            setTimeout(() => {
+              if (!didClickPlay) {
+                document.body.classList.remove('ytmr-closing-player');
+                return;
+              }
+              const layout = document.querySelector('ytmusic-app-layout');
+              closeIfOpen(layout);
+            }, delay);
+          });
+          setTimeout(() => {
+            document.body.classList.remove('ytmr-closing-player');
+          }, 950);
         };
       }
       document.addEventListener('click', onDocClick, true);
@@ -48,14 +79,8 @@
           return;
         }
         layoutObs = new MutationObserver(() => {
-          const state = layout.getAttribute('player-ui-state');
-          if (didClickPlay && state === 'PLAYER_PAGE_OPEN') {
-            didClickPlay = false;
-            document.body.classList.add('ytmr-closing-player');
-            document.querySelector('.toggle-player-page-button')?.click();
-            setTimeout(() => {
-              document.body.classList.remove('ytmr-closing-player');
-            }, 350);
+          if (didClickPlay) {
+            closeIfOpen(layout);
           }
         });
         layoutObs.observe(layout, {
@@ -69,6 +94,7 @@
       if (window.YTMR) {
         delete window.YTMR._markUnobtrusivePlay;
       }
+      document.body.classList.remove('ytmr-closing-player');
       document.removeEventListener('click', onDocClick, true);
       layoutObs?.disconnect();
       layoutObs = null;
@@ -92,9 +118,10 @@
         const likeRenderer = document.getElementById('like-button-renderer');
         const status = likeRenderer?.getAttribute('like-status');
         const title = window.YTMR.track?.title || '';
-        if (status === 'DISLIKE' && title && title !== lastSkippedTitle) {
-          lastSkippedTitle = title;
-          window.YTMR.toast(`Пропущен дизлайк: ${title}`);
+        const dedupKey = window.YTMR.track?.videoId || title;
+        if (status === 'DISLIKE' && dedupKey && dedupKey !== lastSkippedTitle) {
+          lastSkippedTitle = dedupKey;
+          window.YTMR.toast(`Пропущен дизлайк: ${title || dedupKey}`);
           window.YTMR.playerCommand('next');
         }
       }, 1200);
@@ -115,18 +142,44 @@
     const step = Number(cfg.step || 2);
     const delta = e.deltaY < 0 ? step : -step;
 
+    const bar = document.querySelector('ytmusic-player-bar');
+    const slider = bar?.querySelector('#volume-slider, tp-yt-paper-slider#volume-slider');
     const api = window.YTMR.getPlayerApi();
     const video = window.YTMR.getVideo();
-    let vol = 50;
 
-    if (typeof api?.getVolume === 'function' && typeof api?.setVolume === 'function') {
-      vol = Math.max(0, Math.min(100, Math.round(api.getVolume() + delta)));
-      api.setVolume(vol);
-      const bar = document.querySelector('ytmusic-player-bar');
-      if (typeof bar?.updateVolume === 'function') bar.updateVolume(vol);
-    } else if (video) {
-      vol = Math.max(0, Math.min(100, Math.round(video.volume * 100 + delta)));
-      video.volume = vol / 100;
+    let cur = NaN;
+    if (slider && Number.isFinite(Number(slider.value))) {
+      cur = Number(slider.value);
+    } else if (video && Number.isFinite(video.volume)) {
+      cur = Math.round(video.volume * 100);
+    } else if (typeof api?.getVolume === 'function') {
+      const av = Number(api.getVolume());
+      if (Number.isFinite(av)) cur = av;
+    }
+    if (!Number.isFinite(cur)) cur = 50;
+
+    const vol = Math.max(0, Math.min(100, Math.round(cur + delta)));
+
+    if (typeof api?.setVolume === 'function') {
+      try {
+        api.setVolume(vol);
+        if (vol > 0 && api.isMuted?.()) api.unMute?.();
+      } catch (_) {}
+    }
+    if (video) {
+      try {
+        video.volume = vol / 100;
+        if (vol > 0 && video.muted) video.muted = false;
+      } catch (_) {}
+    }
+    if (slider) {
+      try {
+        slider.value = vol;
+        slider.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch (_) {}
+    }
+    if (typeof bar?.updateVolume === 'function') {
+      try { bar.updateVolume(vol); } catch (_) {}
     }
 
     window.YTMR.hud(`Громкость: ${vol}%`);

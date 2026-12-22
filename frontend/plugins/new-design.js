@@ -15,6 +15,7 @@
   }
 
   function applyAll(rawCfg) {
+    document.body?.classList.add('ytmr-new-design');
     const cfg = Object.assign({}, DEFAULT_CFG, rawCfg || {});
     const { customCss, yourMix, cleanHome } = mods();
 
@@ -61,6 +62,7 @@
   }
 
   function stopAll() {
+    document.body?.classList.remove('ytmr-new-design');
     const { customCss, yourMix, cleanHome } = mods();
     if (customCss?._active) {
       customCss._active = false;

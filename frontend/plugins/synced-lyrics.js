@@ -93,7 +93,7 @@
       }
 
       .ytmr-prov-btn.on {
-        background: color-mix(in srgb, var(--ytmr-accent, #d0bcff) 22%, transparent);
+        background: color-mix(in srgb, var(--ytmr-accent, #eaddff) 22%, transparent);
         color: #ffffff;
       }
 
@@ -485,6 +485,7 @@
       else mountIntoTab();
     },
     stop() {
+      fetchToken += 1;
       unsubTrack?.();
       unsubTime?.();
       domObs?.disconnect();

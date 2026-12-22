@@ -3,8 +3,8 @@
   font-family: 'Segoe UI Variable', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
 
   /* Material Design 3 Dark Theme Tokens */
-  --md-sys-color-primary: var(--ytmr-accent, #ffb4be);
-  --md-sys-color-on-primary: #2b0710;
+  --md-sys-color-primary: var(--ytmr-accent, #eaddff);
+  --md-sys-color-on-primary: #141218;
   --md-sys-color-primary-container: #5c1927;
   --md-sys-color-on-primary-container: #ffd9de;
 

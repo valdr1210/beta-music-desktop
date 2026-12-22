@@ -46,7 +46,7 @@ jobs:
       - name: Upload DEB, RPM & AppImage
         uses: actions/upload-artifact@v4
         with:
-          name: better-music-linux
+          name: beta-music-linux
           path: |
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm

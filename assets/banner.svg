@@ -1,31 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" fill="none">
   <defs>
-    <radialGradient id="waveA" cx="0.22" cy="0.3" r="0.65">
-      <stop offset="0%" stop-color="#8A63D2" stop-opacity="0.42"/>
-      <stop offset="100%" stop-color="#1D1B20" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="waveB" cx="0.82" cy="0.72" r="0.58">
-      <stop offset="0%" stop-color="#EADDFF" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#1D1B20" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#110F16"/>
+      <stop offset="55%" stop-color="#151520"/>
+      <stop offset="100%" stop-color="#1D1A2D"/>
+    </linearGradient>
+    <linearGradient id="ribbon1" x1="600" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6750A4" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#6750A4" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#EADDFF" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="ribbon2" x1="560" y1="260" x2="1200" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F378B" stop-opacity="0"/>
+      <stop offset="60%" stop-color="#8A63D2" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#D0BCFF" stop-opacity="0.26"/>
+    </linearGradient>
+    <linearGradient id="edgeFade" x1="520" y1="0" x2="1140" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="1"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#EADDFF" stroke-opacity="0.065" stroke-width="1"/>
+    </pattern>
+    <mask id="gridMask">
+      <rect width="1200" height="320" fill="url(#edgeFade)"/>
+    </mask>
     <clipPath id="cardClip">
       <rect width="1200" height="320" rx="24"/>
     </clipPath>
   </defs>
   <g clip-path="url(#cardClip)">
-    <rect width="1200" height="320" fill="#141218"/>
-    <rect width="1200" height="320" fill="url(#waveA)"/>
-    <rect width="1200" height="320" fill="url(#waveB)"/>
-    <rect x="0.75" y="0.75" width="1198.5" height="318.5" rx="23.25" stroke="#49454F" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect width="1200" height="320" fill="url(#bg)"/>
+    <rect width="1200" height="320" fill="url(#grid)" mask="url(#gridMask)"/>
 
-    <!-- Better Music thin mark -->
+    <!-- Layered wave ribbons (Desktop) -->
+    <path d="M620 0 C740 120, 880 70, 1020 150 C1110 200, 1150 260, 1200 320 L1200 0 Z" fill="url(#ribbon1)"/>
+    <path d="M560 320 C720 270, 830 190, 990 190 C1090 190, 1150 120, 1200 50 L1200 320 Z" fill="url(#ribbon2)"/>
+    <path d="M620 0 C740 120, 880 70, 1020 150 C1110 200, 1150 260, 1200 320" stroke="#EADDFF" stroke-opacity="0.20" stroke-width="1.4" fill="none"/>
+    <path d="M560 320 C720 270, 830 190, 990 190 C1090 190, 1150 120, 1200 50" stroke="#D0BCFF" stroke-opacity="0.24" stroke-width="1.4" fill="none"/>
+
+    <rect x="0.75" y="0.75" width="1198.5" height="318.5" rx="23.25" stroke="#CAC4D0" stroke-opacity="0.14" stroke-width="1.5"/>
+
+    <!-- βeta Music thin mark -->
     <g transform="translate(88, 100)">
-      <circle cx="60" cy="60" r="56" fill="#1D1B20" stroke="#938F99" stroke-width="3.2"/>
+      <circle cx="60" cy="60" r="56" fill="#18151F" stroke="#938F99" stroke-width="3.2"/>
       <circle cx="60" cy="60" r="46" stroke="#938F99" stroke-width="2.6" stroke-dasharray="14 10" stroke-linecap="round"/>
       <path d="M49 41 L80 60 L49 79 Z" fill="#EADDFF" stroke="#EADDFF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
     </g>
 
-    <text x="242" y="152" fill="#E6E1E5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="700" letter-spacing="-1.2">Better Music Desktop</text>
+    <text x="242" y="152" fill="#E6E1E5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="56" font-weight="700" letter-spacing="-1.2"><tspan fill="#EADDFF">β</tspan>eta Music Desktop</text>
     <text x="244" y="196" fill="#CAC4D0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="400">YouTube Music client on Rust and Tauri v2 for Windows and Linux</text>
 
     <g transform="translate(244, 224)">

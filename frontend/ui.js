@@ -506,10 +506,19 @@
                   className: 'm3-tonal-btn sm',
                   onClick: async () => {
                     const val = proxyInput.value.trim();
-                    if (!val) {
-                      await setProxyMode('system', 'Включён системный прокси (нужен перезапуск)');
-                    } else {
+                    if (!val || /^(system|off|none|direct)$/i.test(val)) {
+                      const mode = val ? val.toLowerCase() : 'system';
+                      await setProxyMode(mode, mode === 'system' ? 'Включён системный прокси (нужен перезапуск)' : 'Прокси отключён (нужен перезапуск)');
+                      return;
+                    }
+                    try {
+                      const u = new URL(val);
+                      if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(u.protocol)) {
+                        throw new Error('bad scheme');
+                      }
                       await setProxyMode(val, 'Прокси сохранён (нужен перезапуск)');
+                    } catch (_) {
+                      window.YTMR.toast('Неверный адрес прокси (http://, https://, socks5://)');
                     }
                   },
                 },
@@ -894,12 +903,41 @@
     }, 1100);
   };
 
+  let uiListenersBound = false;
+
+  function applyHostGuardStyles(host) {
+    host.style.position = 'fixed';
+    host.style.top = '0';
+    host.style.left = '0';
+    host.style.right = '0';
+    host.style.height = '0';
+    host.style.zIndex = '2147483647';
+    host.style.display = 'block';
+    host.style.visibility = 'visible';
+    host.style.opacity = '1';
+  }
+
   window.YTMR.initUI = () => {
-    if (document.getElementById('ytmr-host')) return;
+    const existing = document.getElementById('ytmr-host');
+    if (existing) {
+      applyHostGuardStyles(existing);
+      const sr = existing.shadowRoot || shadow;
+      if (sr && sr.querySelector('.titlebar')) {
+        shadow = sr;
+        const st = sr.querySelector('style');
+        if (st && !st.textContent.trim() && window.__YTMR_SHADOW_CSS__) {
+          st.textContent = window.__YTMR_SHADOW_CSS__;
+        }
+        return;
+      }
+      // Broken or empty host — rebuild cleanly
+      existing.remove();
+    }
 
     const host = document.createElement('div');
     host.id = 'ytmr-host';
-    document.documentElement.appendChild(host);
+    applyHostGuardStyles(host);
+    (document.documentElement || document.body).appendChild(host);
 
     shadow = host.attachShadow({ mode: 'open' });
     const styleEl = h('style', {}, window.__YTMR_SHADOW_CSS__ || '');
@@ -996,14 +1034,32 @@
 
     shadow.appendChild(titlebar);
 
-    window.YTMR.onUiUpdate(() => {
-      if (modalBackdrop) renderHubModal();
-    });
+    if (!uiListenersBound) {
+      uiListenersBound = true;
+      window.YTMR.onUiUpdate(() => {
+        if (modalBackdrop) renderHubModal();
+      });
 
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && modalBackdrop) {
-        closeHub();
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modalBackdrop) {
+          closeHub();
+        }
+      });
+    }
+  };
+
+  window.YTMR.ensureUI = () => {
+    if (!document.documentElement) return;
+    const host = document.getElementById('ytmr-host');
+    if (!host || !host.isConnected || !host.shadowRoot?.querySelector('.titlebar')) {
+      window.YTMR.initUI();
+      window.YTMR.applyAccentColor?.();
+    } else {
+      applyHostGuardStyles(host);
+      const st = host.shadowRoot.querySelector('style');
+      if (st && !st.textContent.trim() && window.__YTMR_SHADOW_CSS__) {
+        st.textContent = window.__YTMR_SHADOW_CSS__;
       }
-    });
+    }
   };
 })();

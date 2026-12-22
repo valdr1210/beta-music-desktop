@@ -64,11 +64,16 @@
 
   function getThemeColors() {
     const cs = getComputedStyle(document.documentElement);
-    const accentRaw =
-      cs.getPropertyValue('--ytmr-accent') ||
-      cs.getPropertyValue('--md-sys-color-primary') ||
-      '#eaddff';
-    const primary = parseHexToRgb(accentRaw, [0.91, 0.86, 1.0]);
+    const designCfg = window.YTMR?.getPluginConfig?.('newDesign') || window.YTMR?.getPluginConfig?.('customCss');
+    const isGruvbox = Boolean(designCfg?.enabled && designCfg?.preset === 'gruvbox');
+    const accentRaw = isGruvbox
+      ? cs.getPropertyValue('--ytmr-gruvbox-accent') ||
+        window.YTMR?.config?.system?.gruvboxAccent ||
+        '#fabd2f'
+      : cs.getPropertyValue('--ytmr-accent') ||
+        cs.getPropertyValue('--md-sys-color-primary') ||
+        '#eaddff';
+    const primary = parseHexToRgb(accentRaw, isGruvbox ? [0.98, 0.74, 0.18] : [0.91, 0.86, 1.0]);
     const [h, s] = rgbToHsv(primary[0], primary[1], primary[2]);
     const sat = Math.max(s, 0.56);
     const c1 = hsvToRgb(h, Math.min(1, sat * 0.9), 0.14);
@@ -205,10 +210,14 @@
       } else if (/композиция|song/i.test(subtitle)) {
         weight = 2.0;
       }
+      const thumb = card.querySelector('img#img, img')?.getAttribute('src') || '';
       seeds.push({
         videoId: vid,
         title,
         artistKey: extractArtistKey(subtitle),
+        artistLabel: (subtitle.replace(/\b(композиция|song|альбом|album|видео|video|микс|mix)\b/gi, '').split('•').map((s) => s.trim()).find((s) => s.length > 0) || ''),
+        artworkUrl: thumb,
+        duration: '',
         link,
         weight,
         isDiscovery: !isListenAgainShelf(shelfTitle),
@@ -229,10 +238,14 @@
       ).trim();
       const subtitle = (row.querySelector('.secondary-flex-columns')?.textContent || '').trim();
       const shelfTitle = getShelfTitleFor(row);
+      const thumb = row.querySelector('img#img, img')?.getAttribute('src') || '';
       seeds.push({
         videoId: vid,
         title,
         artistKey: extractArtistKey(subtitle),
+        artistLabel: (subtitle.replace(/\b(композиция|song|альбом|album|видео|video|микс|mix)\b/gi, '').split('•').map((s) => s.trim()).find((s) => s.length > 0) || ''),
+        artworkUrl: thumb,
+        duration: '',
         link,
         weight: isDiscoveryShelf(shelfTitle) ? 3.2 : 2.2,
         isDiscovery: true,
@@ -247,7 +260,7 @@
     return links[Math.floor(Math.random() * links.length)] || null;
   }
 
-  // ---- Multi-Seed Better Music Mix Engine (v1.1.0) ----
+  // ---- Multi-Seed βeta Music Mix Engine (v1.1.0) ----
   const mixState = {
     active: false,
     queue: [],
@@ -296,10 +309,16 @@
         seen.add(p.videoId);
         const title = (p.title?.runs?.map((r) => r.text).join('') || p.title?.simpleText || '').trim();
         const byline = (p.shortBylineText?.runs?.map((r) => r.text).join('') || '').trim();
+        const thumbs = p.thumbnail?.thumbnails;
+        const artworkUrl = Array.isArray(thumbs) && thumbs.length > 0 ? thumbs[thumbs.length - 1].url || '' : '';
+        const duration = (p.lengthText?.runs?.map((r) => r.text).join('') || p.lengthText?.simpleText || '').trim();
         out.push({
           videoId: p.videoId,
           title,
           artistKey: extractArtistKey(byline),
+          artistLabel: byline,
+          artworkUrl,
+          duration,
         });
       }
       const vals = Object.values(node);
@@ -312,13 +331,19 @@
   async function fetchSeedRelated(seedVideoId) {
     try {
       const ytcfg = window.ytcfg;
-      const hl = ytcfg?.get?.('HL') || 'ru';
-      const gl = ytcfg?.get?.('GL') || 'RU';
-      const ver = ytcfg?.get?.('INNERTUBE_CLIENT_VERSION') || '1.20250101.01.00';
-      const apiKey = ytcfg?.get?.('INNERTUBE_API_KEY') || '';
+      const hl = ytcfg?.get?.('HL') || ytcfg?.data_?.HL || 'ru';
+      const gl = ytcfg?.get?.('GL') || ytcfg?.data_?.GL || 'RU';
+      const ver = ytcfg?.get?.('INNERTUBE_CLIENT_VERSION') || ytcfg?.data_?.INNERTUBE_CLIENT_VERSION || '1.20250101.01.00';
+      const apiKey = ytcfg?.get?.('INNERTUBE_API_KEY') || ytcfg?.data_?.INNERTUBE_API_KEY || '';
       const auth = await buildSapisidAuth();
-      const headers = { 'Content-Type': 'application/json' };
-      if (auth) headers.Authorization = auth;
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-Origin': location.origin,
+      };
+      if (auth) {
+        headers.Authorization = auth;
+        headers['X-Goog-AuthUser'] = '0';
+      }
       const url = apiKey
         ? `/youtubei/v1/next?key=${encodeURIComponent(apiKey)}&prettyPrint=false`
         : '/youtubei/v1/next?prettyPrint=false';
@@ -333,6 +358,7 @@
               clientVersion: ver,
               hl,
               gl,
+              originalUrl: `${location.origin}/`,
             },
           },
           videoId: seedVideoId,
@@ -425,17 +451,29 @@
     return merged;
   }
 
-  function navigateToWatchTrack(videoId) {
+  function navigateToWatchTrack(videoId, fallbackLink = null) {
     if (!videoId) return;
     window.YTMR?._markUnobtrusivePlay?.();
-    const a = document.createElement('a');
-    a.className = 'yt-simple-endpoint';
-    a.href = `/watch?v=${encodeURIComponent(videoId)}`;
-    a.style.display = 'none';
-    const host = document.querySelector('ytmusic-app') || document.body;
-    host.appendChild(a);
-    a.click();
-    setTimeout(() => a.remove(), 50);
+    const app = document.querySelector('ytmusic-app') || document.querySelector('ytmusic-app-layout');
+    if (app) {
+      app.dispatchEvent(
+        new CustomEvent('yt-navigate', {
+          bubbles: true,
+          composed: true,
+          detail: {
+            endpoint: {
+              watchEndpoint: {
+                videoId,
+              },
+            },
+          },
+        }),
+      );
+      return;
+    }
+    if (fallbackLink && typeof fallbackLink.click === 'function') {
+      fallbackLink.click();
+    }
   }
 
   async function refillMixQueueIfNeeded() {
@@ -484,10 +522,28 @@
     return true;
   }
 
+  function prevMixTrack() {
+    if (!mixState.active || mixState.index <= 0) return false;
+    const now = Date.now();
+    if (now - mixState.lastAdvanceAt < 900) return true;
+    mixState.lastAdvanceAt = now;
+    mixState.index -= 1;
+    const prev = mixState.queue[mixState.index];
+    navigateToWatchTrack(prev.videoId);
+    return true;
+  }
+
   function bindMixPlaybackHooks() {
     const v = window.YTMR?.getVideo?.() || document.querySelector('video');
     if (v && mixState.boundVideo !== v) {
       mixState.boundVideo = v;
+      // Trigger slightly before track end so YT Music's own single-seed autoplay never hijacks the queue
+      v.addEventListener('timeupdate', () => {
+        if (!mixState.active || mixState.queue.length <= 1) return;
+        if (v.duration > 10 && v.currentTime > 1 && v.duration - v.currentTime <= 0.7) {
+          advanceMixTrack();
+        }
+      });
       v.addEventListener('ended', () => {
         if (mixState.active) advanceMixTrack();
       });
@@ -506,6 +562,22 @@
         true,
       );
     }
+    const prevBtn = document.querySelector('ytmusic-player-bar .previous-button');
+    if (prevBtn && mixState.boundPrevBtn !== prevBtn) {
+      mixState.boundPrevBtn = prevBtn;
+      prevBtn.addEventListener(
+        'click',
+        (e) => {
+          if (!mixState.active || mixState.index <= 0) return;
+          const cur = window.YTMR?.getVideo?.() || document.querySelector('video');
+          if (cur && cur.currentTime > 4) return;
+          e.preventDefault();
+          e.stopPropagation();
+          prevMixTrack();
+        },
+        true,
+      );
+    }
   }
 
   const PLAY_SVG =
@@ -515,16 +587,256 @@
 
   let isPlayingState = false;
   let mixStarted = false;
+  let mixStartedAt = 0;
   let stateTimer = null;
+
+  function getCurrentVideoId() {
+    const byUrl = new URLSearchParams(location.search).get('v');
+    if (byUrl) return byUrl;
+    return window.YTMR?.track?.videoId || '';
+  }
+
+  function isMixTrackActive() {
+    if (!mixState.active) return false;
+    // Allow brief grace window while navigating to the starter track
+    if (Date.now() - mixStartedAt < 2500) return true;
+    const curId = getCurrentVideoId();
+    if (!curId) return mixState.active;
+    const inQueue = mixState.queue.some((t) => t.videoId === curId);
+    if (!inQueue) {
+      mixState.active = false;
+      mixStarted = false;
+      return false;
+    }
+    return true;
+  }
 
   function isVideoPlaying() {
     const v = window.YTMR?.getVideo?.() || document.querySelector('video');
     return Boolean(v && !v.paused && !v.ended);
   }
 
+  const MIX_QUEUE_PANEL_ID = 'ytmr-mix-queue-panel';
+  const MIX_QUEUE_STYLE_ID = 'ytmr-mix-queue-style';
+
+  function getActiveAccentCssVar() {
+    const designCfg = window.YTMR?.getPluginConfig?.('newDesign') || window.YTMR?.getPluginConfig?.('customCss');
+    const isGruvbox = Boolean(designCfg?.enabled && designCfg?.preset === 'gruvbox');
+    return isGruvbox ? 'var(--ytmr-gruvbox-accent, #fabd2f)' : 'var(--ytmr-accent, #eaddff)';
+  }
+
+  function ensureMixQueueStyle(active) {
+    let st = document.getElementById(MIX_QUEUE_STYLE_ID);
+    if (!active) {
+      if (st) st.remove();
+      return;
+    }
+    if (!st) {
+      st = document.createElement('style');
+      st.id = MIX_QUEUE_STYLE_ID;
+      st.textContent = `
+        body.ytmr-mix-active ytmusic-player-queue #contents,
+        body.ytmr-mix-active ytmusic-player-queue #automix-contents,
+        body.ytmr-mix-active ytmusic-player-queue .automix-header,
+        body.ytmr-mix-active ytmusic-player-queue .chips-wrapper,
+        body.ytmr-mix-active ytmusic-player-queue ytmusic-chip-cloud-renderer,
+        body.ytmr-mix-active ytmusic-player-queue .queue-header,
+        body.ytmr-mix-active ytmusic-player-page .queue-header,
+        body.ytmr-mix-active #queue-header,
+        body.ytmr-mix-active ytmusic-player-queue .subtext {
+          display: none !important;
+        }
+      `;
+      document.head.appendChild(st);
+    }
+  }
+
+  function syncMixQueuePanel() {
+    const active = isMixTrackActive();
+    const existing = document.getElementById(MIX_QUEUE_PANEL_ID);
+    const ytQueue = document.querySelector('ytmusic-player-queue #contents');
+
+    document.body.classList.toggle('ytmr-mix-active', active && mixState.queue.length > 1);
+    ensureMixQueueStyle(active && mixState.queue.length > 1);
+
+    if (!active || mixState.queue.length <= 1) {
+      if (existing) existing.remove();
+      if (ytQueue && ytQueue.dataset.ytmrMixHidden === '1') {
+        ytQueue.style.display = '';
+        delete ytQueue.dataset.ytmrMixHidden;
+      }
+      return;
+    }
+
+    if (!ytQueue || !ytQueue.parentElement) return;
+    ytQueue.style.display = 'none';
+    ytQueue.dataset.ytmrMixHidden = '1';
+
+    let panel = existing;
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = MIX_QUEUE_PANEL_ID;
+      Object.assign(panel.style, {
+        display: 'flex',
+        flexDirection: 'column',
+        width: '100%',
+        padding: '0 0 24px',
+      });
+      ytQueue.parentElement.insertBefore(panel, ytQueue);
+    }
+
+    const accentVar = getActiveAccentCssVar();
+    const upcoming = mixState.queue.slice(Math.max(0, mixState.index), mixState.index + 24);
+    const key = `${mixState.index}:${accentVar}:${upcoming.map((t) => t.videoId).join(',')}`;
+    if (panel.dataset.ytmrKey === key) return;
+    panel.dataset.ytmrKey = key;
+
+    panel.innerHTML = '';
+
+    // Clean single header matching YT Music spacing (no glued "Ваш миксИсточник:")
+    const hdr = document.createElement('div');
+    Object.assign(hdr.style, {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '2px',
+      padding: '12px 12px 10px',
+    });
+    const hdrSub = document.createElement('span');
+    hdrSub.textContent = 'Источник:';
+    Object.assign(hdrSub.style, {
+      fontSize: '12px',
+      color: 'rgba(255, 255, 255, 0.6)',
+      lineHeight: '1.2',
+    });
+    const hdrTitle = document.createElement('span');
+    hdrTitle.textContent = trMix('yourMixTitle', 'Ваш микс');
+    Object.assign(hdrTitle.style, {
+      fontSize: '15px',
+      fontWeight: '700',
+      color: '#ffffff',
+      lineHeight: '1.25',
+    });
+    hdr.appendChild(hdrSub);
+    hdr.appendChild(hdrTitle);
+    panel.appendChild(hdr);
+    upcoming.forEach((tr, offset) => {
+      const qIdx = Math.max(0, mixState.index) + offset;
+      const isCur = qIdx === mixState.index;
+      const row = document.createElement('button');
+      row.type = 'button';
+      Object.assign(row.style, {
+        display: 'flex',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: '12px',
+        width: '100%',
+        minHeight: '56px',
+        padding: '8px 12px',
+        border: 'none',
+        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        cursor: 'pointer',
+        textAlign: 'left',
+        background: isCur ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+        color: '#ffffff',
+        fontFamily: 'inherit',
+        boxSizing: 'border-box',
+      });
+      row.addEventListener('mouseenter', () => {
+        if (!isCur) row.style.background = 'rgba(255, 255, 255, 0.05)';
+      });
+      row.addEventListener('mouseleave', () => {
+        row.style.background = isCur ? 'rgba(255, 255, 255, 0.08)' : 'transparent';
+      });
+      row.addEventListener('click', () => {
+        mixState.index = qIdx;
+        mixState.lastAdvanceAt = Date.now();
+        rememberValue(RECENT_TRACKS_KEY, tr.videoId, 60);
+        rememberValue(RECENT_ARTISTS_KEY, tr.artistKey, 8);
+        navigateToWatchTrack(tr.videoId);
+        refillMixQueueIfNeeded();
+        syncMixQueuePanel();
+      });
+
+      const thumbWrap = document.createElement('div');
+      Object.assign(thumbWrap.style, {
+        width: '32px',
+        height: '32px',
+        flexShrink: '0',
+        borderRadius: '2px',
+        overflow: 'hidden',
+        background: 'rgba(255, 255, 255, 0.08)',
+      });
+      if (tr.artworkUrl) {
+        const img = document.createElement('img');
+        img.src = tr.artworkUrl;
+        img.alt = '';
+        Object.assign(img.style, {
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          display: 'block',
+        });
+        thumbWrap.appendChild(img);
+      }
+
+      const textCol = document.createElement('div');
+      Object.assign(textCol.style, {
+        display: 'flex',
+        flexDirection: 'column',
+        flex: '1 1 auto',
+        minWidth: '0',
+        gap: '2px',
+      });
+
+      const titleEl = document.createElement('span');
+      titleEl.textContent = tr.title || tr.videoId;
+      Object.assign(titleEl.style, {
+        fontSize: '14px',
+        fontWeight: '500',
+        lineHeight: '1.3',
+        color: isCur ? accentVar : '#ffffff',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+      });
+
+      const subEl = document.createElement('span');
+      subEl.textContent = tr.artistLabel || tr.artistKey || '';
+      Object.assign(subEl.style, {
+        fontSize: '13px',
+        lineHeight: '1.3',
+        color: 'rgba(255, 255, 255, 0.65)',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+      });
+
+      textCol.appendChild(titleEl);
+      if (subEl.textContent) textCol.appendChild(subEl);
+
+      row.appendChild(thumbWrap);
+      row.appendChild(textCol);
+
+      if (tr.duration) {
+        const durEl = document.createElement('span');
+        durEl.textContent = tr.duration;
+        Object.assign(durEl.style, {
+          fontSize: '13px',
+          color: 'rgba(255, 255, 255, 0.65)',
+          flexShrink: '0',
+          marginLeft: '8px',
+          fontVariantNumeric: 'tabular-nums',
+        });
+        row.appendChild(durEl);
+      }
+
+      panel.appendChild(row);
+    });
+  }
+
   function syncCardPlayIcon(card) {
     if (!card) return;
-    const playing = isVideoPlaying();
+    const playing = isMixTrackActive() && isVideoPlaying();
     isPlayingState = playing;
     const btn = card.querySelector('[data-ytmr-mix-play="1"]');
     if (btn) {
@@ -538,13 +850,14 @@
 
   async function startSmartMix() {
     const v = window.YTMR?.getVideo?.() || document.querySelector('video');
-    if (isVideoPlaying()) {
-      window.YTMR?.playerCommand?.('pause') ?? v?.pause?.();
+    const mixActive = isMixTrackActive();
+    if (mixActive && isVideoPlaying()) {
+      v?.pause?.();
       syncCardPlayIcon(document.getElementById(CARD_ID));
       return;
     }
-    if (mixStarted && v && v.src) {
-      window.YTMR?.playerCommand?.('play') ?? v.play?.().catch?.(() => {});
+    if (mixActive && mixStarted && v && v.src) {
+      v.play?.().catch?.(() => {});
       syncCardPlayIcon(document.getElementById(CARD_ID));
       return;
     }
@@ -554,6 +867,7 @@
       const fallback = findFallbackMixLink();
       if (fallback) {
         mixStarted = true;
+        mixStartedAt = Date.now();
         window.YTMR?._markUnobtrusivePlay?.();
         fallback.click();
         setTimeout(() => syncCardPlayIcon(document.getElementById(CARD_ID)), 300);
@@ -569,6 +883,7 @@
     mixState.queue = [starter];
     mixState.index = 0;
     mixStarted = true;
+    mixStartedAt = Date.now();
 
     seeds.forEach((s) => rememberValue(RECENT_SEEDS_KEY, s.videoId, 40));
     rememberValue(RECENT_TRACKS_KEY, starter.videoId, 60);
@@ -678,7 +993,7 @@
       }
     });
 
-    startShader(card, canvas);
+    card._canvas = canvas;
     return card;
   }
 
@@ -765,56 +1080,69 @@
 
     const target = { x: 0.5, y: 0.5 };
     const current = { x: 0.5, y: 0.5 };
-    card.addEventListener('pointermove', (e) => {
-      const rect = card.getBoundingClientRect();
-      target.x = (e.clientX - rect.left) / Math.max(rect.width, 1);
-      target.y = 1.0 - (e.clientY - rect.top) / Math.max(rect.height, 1);
-    });
-    card.addEventListener('pointerleave', () => {
-      target.x = 0.5;
-      target.y = 0.5;
-    });
-
-    if ('IntersectionObserver' in window) {
-      observer = new IntersectionObserver((entries) => {
-        isVisible = entries[0]?.isIntersecting ?? true;
-      });
-      observer.observe(card);
-    }
+    if (card._shaderAbort) card._shaderAbort.abort();
+    const shaderAbort = new AbortController();
+    card._shaderAbort = shaderAbort;
+    card.addEventListener(
+      'pointermove',
+      (e) => {
+        const rect = card.getBoundingClientRect();
+        target.x = (e.clientX - rect.left) / Math.max(rect.width, 1);
+        target.y = 1.0 - (e.clientY - rect.top) / Math.max(rect.height, 1);
+      },
+      { signal: shaderAbort.signal },
+    );
+    card.addEventListener(
+      'pointerleave',
+      () => {
+        target.x = 0.5;
+        target.y = 0.5;
+      },
+      { signal: shaderAbort.signal },
+    );
 
     let cachedCols = getThemeColors();
     let lastColorCheck = 0;
+    let lastFrameAt = 0;
 
     const render = (now) => {
-      if (!document.body.contains(card)) {
+      if (!card.isConnected) {
         stopAnim();
         return;
       }
-      if (isVisible && !document.hidden) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-        const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
-          gl.viewport(0, 0, w, h);
-        }
-        current.x += (target.x - current.x) * 0.06;
-        current.y += (target.y - current.y) * 0.06;
+      // Cap liquid-wave shader at ~30fps and low internal resolution (~10x less GPU work, identical smooth look)
+      if (!document.hidden && now - lastFrameAt >= 33) {
+        const rect = card.getBoundingClientRect();
+        const onScreen = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+        if (onScreen) {
+          lastFrameAt = now;
+          const rawW = Math.max(1, canvas.clientWidth);
+          const rawH = Math.max(1, canvas.clientHeight);
+          const scale = Math.min(0.6, 560 / rawW);
+          const w = Math.max(1, Math.floor(rawW * scale));
+          const h = Math.max(1, Math.floor(rawH * scale));
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+            gl.viewport(0, 0, w, h);
+          }
+          current.x += (target.x - current.x) * 0.1;
+          current.y += (target.y - current.y) * 0.1;
 
-        if (now - lastColorCheck > 500) {
-          lastColorCheck = now;
-          cachedCols = getThemeColors();
+          if (now - lastColorCheck > 500) {
+            lastColorCheck = now;
+            cachedCols = getThemeColors();
+          }
+          const cols = cachedCols;
+          gl.uniform1f(u.time, now * 0.001 * 0.45);
+          gl.uniform2f(u.res, w, h);
+          gl.uniform2f(u.mouse, current.x, current.y);
+          gl.uniform3fv(u.c1, cols.c1);
+          gl.uniform3fv(u.c2, cols.c2);
+          gl.uniform3fv(u.c3, cols.c3);
+          gl.uniform3fv(u.c4, cols.c4);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
         }
-        const cols = cachedCols;
-        gl.uniform1f(u.time, now * 0.001 * 0.45);
-        gl.uniform2f(u.res, w, h);
-        gl.uniform2f(u.mouse, current.x, current.y);
-        gl.uniform3fv(u.c1, cols.c1);
-        gl.uniform3fv(u.c2, cols.c2);
-        gl.uniform3fv(u.c3, cols.c3);
-        gl.uniform3fv(u.c4, cols.c4);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
       rafId = requestAnimationFrame(render);
     };
@@ -866,6 +1194,9 @@
       syncCardText(existing);
       syncCardPlayIcon(existing);
       syncCardMargins(existing);
+      if (rafId == null && existing._canvas) {
+        startShader(existing, existing._canvas);
+      }
       return;
     }
 
@@ -876,6 +1207,9 @@
     const card = buildCard();
     host.prepend(card);
     syncCardMargins(card);
+    if (card._canvas) {
+      startShader(card, card._canvas);
+    }
   }
 
   if (window.YTMR) {
@@ -889,6 +1223,7 @@
         stateTimer = setInterval(() => {
           syncCardPlayIcon(document.getElementById(CARD_ID));
           bindMixPlaybackHooks();
+          syncMixQueuePanel();
         }, 350);
       },
       stop() {
@@ -899,6 +1234,16 @@
         if (stateTimer) {
           clearInterval(stateTimer);
           stateTimer = null;
+        }
+        mixState.active = false;
+        mixStarted = false;
+        document.body.classList.remove('ytmr-mix-active');
+        document.getElementById(MIX_QUEUE_PANEL_ID)?.remove();
+        document.getElementById(MIX_QUEUE_STYLE_ID)?.remove();
+        const existingCard = document.getElementById(CARD_ID);
+        if (existingCard && existingCard._shaderAbort) {
+          existingCard._shaderAbort.abort();
+          existingCard._shaderAbort = null;
         }
         removeCard();
       },

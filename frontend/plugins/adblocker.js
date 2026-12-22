@@ -87,6 +87,11 @@
       applyCss(cfg);
     },
     stop() {
+      const video = window.YTMR?.getVideo?.();
+      if (wasMuted !== null && video) {
+        video.muted = wasMuted;
+        wasMuted = null;
+      }
       observer?.disconnect();
       observer = null;
       styleEl?.remove();
