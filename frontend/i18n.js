@@ -280,15 +280,30 @@
     },
   };
 
+  function detectSystemLang() {
+    try {
+      const nav = (navigator.language || '').toLowerCase();
+      if (DICT[nav]) return nav;
+      const prefix = nav.split(/[-_]/)[0];
+      if (LEGACY_MAP[prefix]) return LEGACY_MAP[prefix];
+    } catch (_) {}
+    return 'en_US';
+  }
+
   window.YTMR_I18N = {
     LANGUAGES,
     getLang() {
-      const raw = window.YTMR?.config?.system?.language || 'ru_RU';
-      return DICT[raw] ? raw : LEGACY_MAP[raw] || 'ru_RU';
+      const raw = window.YTMR?.config?.system?.language;
+      if (raw) {
+        if (DICT[raw]) return raw;
+        if (LEGACY_MAP[raw]) return LEGACY_MAP[raw];
+        return 'en_US';
+      }
+      return detectSystemLang();
     },
     t(key) {
       const lang = this.getLang();
-      return DICT[lang]?.[key] || DICT.ru_RU[key] || key;
+      return DICT[lang]?.[key] || DICT.en_US[key] || key;
     },
   };
 })();

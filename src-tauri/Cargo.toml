@@ -1,6 +1,6 @@
 [package]
 name = "beta-music"
-version = "1.2.0"
+version = "1.2.1"
 description = "Ultra-lightweight YouTube Music Desktop on Rust + Tauri v2"
 edition = "2021"
 
