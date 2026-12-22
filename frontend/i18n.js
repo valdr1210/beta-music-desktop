@@ -395,7 +395,7 @@
     'Копировать': 'Copy',
     'Обновить': 'Regenerate',
     'Убрать цензуру треков': 'Uncut tracks',
-    'Подменяет аудиопоток из встроенного index.json (можно переопределить файлом рядом с приложением, спасибо FckCensor).': 'Replaces audio from built-in index.json (can be overridden by a local file next to the app, thanks FckCensor).',
+    'Подменяет аудиопоток из встроенного index.json (спасибо FckCensor).': 'Replaces audio from built-in index.json (thanks FckCensor).',
     'Путь к index.json': 'Path to index.json',
     'Загрузить': 'Load',
   };
