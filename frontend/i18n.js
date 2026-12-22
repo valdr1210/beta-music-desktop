@@ -389,6 +389,15 @@
     'Нет': 'None',
     'Компакт': 'Compact',
     'Свой CSS': 'Custom CSS',
+    'Локальный API (127.0.0.1:8766)': 'Local API (127.0.0.1:8766)',
+    'Выключен по умолчанию. Требует заголовок X-Api-Token.': 'Disabled by default. Requires X-Api-Token header.',
+    'Токен скопирован': 'Token copied',
+    'Копировать': 'Copy',
+    'Обновить': 'Regenerate',
+    'Убрать цензуру треков': 'Uncut tracks',
+    'Подменяет аудиопоток из встроенного index.json (можно переопределить файлом рядом с приложением, спасибо FckCensor).': 'Replaces audio from built-in index.json (can be overridden by a local file next to the app, thanks FckCensor).',
+    'Путь к index.json': 'Path to index.json',
+    'Загрузить': 'Load',
   };
 
   function detectSystemLang() {

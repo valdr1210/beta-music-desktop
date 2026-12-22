@@ -111,6 +111,11 @@
     .ctrl-btn:hover {
       background: var(--surface-high);
     }
+    .ctrl-btn:focus-visible,
+    .item:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
     .ctrl-btn:active {
       transform: scale(0.95);
     }
@@ -182,60 +187,101 @@
     </div>
 
     <div class="controls">
-      <button class="ctrl-btn" data-action="prev" title="Предыдущий трек">
-        <svg viewBox="0 -960 960 960"><path d="M220-240v-480h80v480h-80Zm520 0L380-480l360-240v480Z"/></svg>
+      <button class="ctrl-btn" data-action="prev" id="btn-prev" title="Предыдущий трек" aria-label="Предыдущий трек">
+        <svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M220-240v-480h80v480h-80Zm520 0L380-480l360-240v480Z"/></svg>
       </button>
-      <button class="ctrl-btn primary" data-action="toggle-play" id="btn-play" title="Воспроизвести / Пауза">
-        <svg viewBox="0 -960 960 960" id="icon-play"><path d="M320-200v-560l440 280-440 280Z"/></svg>
+      <button class="ctrl-btn primary" data-action="toggle-play" id="btn-play" title="Воспроизвести / Пауза" aria-label="Воспроизвести / Пауза">
+        <svg viewBox="0 -960 960 960" id="icon-play" aria-hidden="true"><path id="icon-play-path" d="M320-200v-560l440 280-440 280Z"/></svg>
       </button>
-      <button class="ctrl-btn" data-action="next" title="Следующий трек">
-        <svg viewBox="0 -960 960 960"><path d="M660-240v-480h80v480h-80Zm-440 0v-480l360 240-360 240Z"/></svg>
+      <button class="ctrl-btn" data-action="next" id="btn-next" title="Следующий трек" aria-label="Следующий трек">
+        <svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M660-240v-480h80v480h-80Zm-440 0v-480l360 240-360 240Z"/></svg>
       </button>
     </div>
 
     <div class="sep"></div>
 
     <button class="item" data-action="plugins">
-      <svg viewBox="0 -960 960 960"><path d="M320-160q-33 0-56.5-23.5T240-240v-120h-40q-33 0-56.5-23.5T120-440v-80q0-33 23.5-56.5T200-600h40v-120q0-33 23.5-56.5T320-800h120v-40q0-33 23.5-56.5T520-920h80q33 0 56.5 23.5T680-840v40h120q33 0 56.5 23.5T880-720v120h40q33 0 56.5 23.5T1000-520v80q0 33-23.5 56.5T920-360h-40v120q0 33-23.5 56.5T800-160H320Zm0-80h480v-480H320v480Z"/></svg>
-      <span>Расширения и темы</span>
+      <svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M352-120H200q-33 0-56.5-23.5T120-200v-152q48 0 84-30.5t36-77.5q0-47-36-77.5T120-568v-152q0-33 23.5-56.5T200-800h160q0-42 29-71t71-29q42 0 71 29t29 71h160q33 0 56.5 23.5T800-720v160q42 0 71 29t29 71q0 42-29 71t-71 29v160q0 33-23.5 56.5T720-120H568q0-50-31.5-85T460-240q-45 0-76.5 35T352-120Zm-152-80h85q24-66 77-93t98-27q45 0 98 27t77 93h85v-240h80q8 0 14-6t6-14q0-8-6-14t-14-6h-80v-240H480v-80q0-8-6-14t-14-6q-8 0-14 6t-6 14v80H200v88q54 20 87 67t33 105q0 57-33 104t-87 68v88Zm260-260Z"/></svg>
+      <span id="lbl-plugins">Расширения и темы</span>
     </button>
 
     <button class="item" data-action="show">
-      <svg viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z"/></svg>
-      <span>Показать окно</span>
+      <svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z"/></svg>
+      <span id="lbl-show">Показать окно</span>
     </button>
 
     <div class="sep"></div>
 
     <button class="item danger" data-action="quit">
-      <svg viewBox="0 -960 960 960"><path d="M480-480q-17 0-28.5-11.5T440-520v-320q0-17 11.5-28.5T480-880q17 0 28.5 11.5T520-840v320q0 17-11.5 28.5T480-480Zm0 360q-75 0-140.5-28.5t-114-77q-48.5-48.5-77-114T120-480q0-61 20-118.5T198-704q11-14 28-13.5t29 13.5q11 11 10 27t-11 29q-27 35-40.5 77.5T200-480q0 117 81.5 198.5T480-200q117 0 198.5-81.5T760-480q0-48-13.5-90.5T706-648q-10-13-11-29t10-27q12-13 29-13.5t28 13.5q38 48 58 105.5T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Z"/></svg>
-      <span>Выход</span>
+      <svg viewBox="0 -960 960 960" aria-hidden="true"><path d="M480-480q-17 0-28.5-11.5T440-520v-320q0-17 11.5-28.5T480-880q17 0 28.5 11.5T520-840v320q0 17-11.5 28.5T480-480Zm0 360q-75 0-140.5-28.5t-114-77q-48.5-48.5-77-114T120-480q0-61 20-118.5T198-704q11-14 28-13.5t29 13.5q11 11 10 27t-11 29q-27 35-40.5 77.5T200-480q0 117 81.5 198.5T480-200q117 0 198.5-81.5T760-480q0-48-13.5-90.5T706-648q-10-13-11-29t10-27q12-13 29-13.5t28 13.5q38 48 58 105.5T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Z"/></svg>
+      <span id="lbl-quit">Выход</span>
     </button>
   </div>
 
   <script>
     const PLAY_PATH = 'M320-200v-560l440 280-440 280Z';
     const PAUSE_PATH = 'M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Z';
+    const HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
     const titleEl = document.getElementById('track-title');
     const artistEl = document.getElementById('track-artist');
-    const iconPlayEl = document.getElementById('icon-play');
+    const iconPlayPathEl = document.getElementById('icon-play-path');
+    const btnPrev = document.getElementById('btn-prev');
+    const btnPlay = document.getElementById('btn-play');
+    const btnNext = document.getElementById('btn-next');
+    const lblPlugins = document.getElementById('lbl-plugins');
+    const lblShow = document.getElementById('lbl-show');
+    const lblQuit = document.getElementById('lbl-quit');
+
+    function contrastForHex(hex) {
+      let raw = hex.slice(1);
+      if (raw.length === 3) raw = raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2];
+      const r = parseInt(raw.slice(0, 2), 16) / 255;
+      const g = parseInt(raw.slice(2, 4), 16) / 255;
+      const b = parseInt(raw.slice(4, 6), 16) / 255;
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      return lum > 0.45 ? '#1d1b20' : '#ffffff';
+    }
 
     function applyState(state) {
       if (!state) return;
       const root = document.documentElement;
+      const isRu = !state.lang || state.lang === 'ru_RU';
+      root.lang = isRu ? 'ru' : 'en';
       root.classList.remove('gruvbox', 'oled');
       if (state.preset === 'gruvbox') {
         root.classList.add('gruvbox');
       } else if (state.preset === 'oled') {
         root.classList.add('oled');
       }
-      if (state.accent) {
-        root.style.setProperty('--accent', state.accent);
+      if (typeof state.accent === 'string' && HEX_RE.test(state.accent.trim())) {
+        const cleanAccent = state.accent.trim();
+        root.style.setProperty('--accent', cleanAccent);
+        root.style.setProperty('--on-accent', contrastForHex(cleanAccent));
       }
+      if (btnPrev) {
+        const l = isRu ? 'Предыдущий трек' : 'Previous track';
+        btnPrev.title = l;
+        btnPrev.setAttribute('aria-label', l);
+      }
+      if (btnPlay) {
+        const l = isRu ? 'Воспроизвести / Пауза' : 'Play / Pause';
+        btnPlay.title = l;
+        btnPlay.setAttribute('aria-label', l);
+      }
+      if (btnNext) {
+        const l = isRu ? 'Следующий трек' : 'Next track';
+        btnNext.title = l;
+        btnNext.setAttribute('aria-label', l);
+      }
+      if (lblPlugins) lblPlugins.textContent = isRu ? 'Расширения и темы' : 'Extensions & Themes';
+      if (lblShow) lblShow.textContent = isRu ? 'Показать окно' : 'Show window';
+      if (lblQuit) lblQuit.textContent = isRu ? 'Выход' : 'Quit';
       titleEl.textContent = state.title || 'βeta Music';
-      artistEl.textContent = state.artist || (state.title ? '' : 'Ничего не играет');
-      iconPlayEl.innerHTML = `<path d="${state.paused ? PLAY_PATH : PAUSE_PATH}"/>`;
+      artistEl.textContent = state.artist || (state.title ? '' : (isRu ? 'Ничего не играет' : 'Nothing playing'));
+      if (iconPlayPathEl) {
+        iconPlayPathEl.setAttribute('d', state.paused ? PLAY_PATH : PAUSE_PATH);
+      }
     }
 
     function invoke(cmd, args) {

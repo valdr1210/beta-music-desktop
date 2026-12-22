@@ -91,14 +91,26 @@ pub fn default_config() -> Value {
     })
 }
 
+const MAX_MERGE_DEPTH: usize = 8;
+const MAX_MERGE_KEYS: usize = 128;
+const MAX_PATCH_BYTES: usize = 256 * 1024;
+
 fn deep_merge(target: &mut Value, source: &Value) {
+    deep_merge_bounded(target, source, 0);
+}
+
+fn deep_merge_bounded(target: &mut Value, source: &Value, depth: usize) {
+    if depth >= MAX_MERGE_DEPTH {
+        return;
+    }
     match (target, source) {
         (Value::Object(t), Value::Object(s)) => {
-            for (k, v) in s {
+            for (k, v) in s.iter().take(MAX_MERGE_KEYS) {
                 if v.is_object() {
-                    deep_merge(
+                    deep_merge_bounded(
                         t.entry(k.clone()).or_insert_with(|| Value::Object(Map::new())),
                         v,
+                        depth + 1,
                     );
                 } else {
                     t.insert(k.clone(), v.clone());
@@ -155,9 +167,17 @@ impl ConfigState {
                 eprintln!("[YTMR] Failed to write temp config: {e}");
                 return;
             }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+            }
             if let Err(e) = fs::rename(&tmp, &self.file_path) {
-                eprintln!("[YTMR] Failed to replace config atomically: {e}");
-                let _ = fs::remove_file(&tmp);
+                std::thread::sleep(std::time::Duration::from_millis(15));
+                if let Err(e2) = fs::rename(&tmp, &self.file_path) {
+                    eprintln!("[YTMR] Failed to replace config atomically: {e} / {e2}");
+                    let _ = fs::remove_file(&tmp);
+                }
             }
         }
     }
@@ -169,13 +189,57 @@ impl ConfigState {
             .unwrap_or_else(|_| default_config())
     }
 
-    pub fn replace_merged(&self, patch: Value) -> Value {
-        if let Ok(mut guard) = self.data.lock() {
-            deep_merge(&mut guard, &patch);
-            self.write_disk(&guard);
-            return guard.clone();
+    pub fn get_sanitized(&self) -> Value {
+        let mut val = self.get_all();
+        if let Some(sys) = val.get_mut("system").and_then(Value::as_object_mut) {
+            let api_enabled = sys
+                .get("localApiEnabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if !api_enabled {
+                sys.remove("localApiToken");
+            }
+            if let Some(p) = sys.get("proxy").and_then(Value::as_str) {
+                if p.contains('@') {
+                    sys.insert("proxy".to_string(), json!("custom"));
+                }
+            }
         }
-        default_config()
+        val
+    }
+
+    pub fn flush_disk(&self) {
+        if let Ok(guard) = self.data.lock() {
+            self.write_disk(&guard);
+        }
+    }
+
+    pub fn replace_merged(&self, patch: Value) -> Value {
+        let patch_size = serde_json::to_string(&patch)
+            .map(|s| s.len())
+            .unwrap_or(usize::MAX);
+        if patch_size > MAX_PATCH_BYTES {
+            return self.get_sanitized();
+        }
+        if let Ok(mut guard) = self.data.lock() {
+            // Only plugins and playback may be updated via ytmr_save_config;
+            // system and window state are managed exclusively by validated commands/events.
+            let prev_system = guard.get("system").cloned();
+            let prev_window = guard.get("window").cloned();
+
+            deep_merge(&mut guard, &patch);
+
+            if let Some(obj) = guard.as_object_mut() {
+                if let Some(v) = prev_system {
+                    obj.insert("system".to_string(), v);
+                }
+                if let Some(v) = prev_window {
+                    obj.insert("window".to_string(), v);
+                }
+            }
+            self.write_disk(&guard);
+        }
+        self.get_sanitized()
     }
 
     pub fn get_path(&self, dot_path: &str) -> Value {
@@ -193,7 +257,7 @@ impl ConfigState {
         cur.clone()
     }
 
-    pub fn set_path(&self, dot_path: &str, value: Value) {
+    pub fn set_path_memory(&self, dot_path: &str, value: Value) {
         if let Ok(mut guard) = self.data.lock() {
             let parts: Vec<&str> = dot_path.split('.').collect();
             let mut cur = &mut *guard;
@@ -213,8 +277,12 @@ impl ConfigState {
                 }
                 cur.as_object_mut().unwrap().insert((*last).to_string(), value);
             }
-            self.write_disk(&guard);
         }
+    }
+
+    pub fn set_path(&self, dot_path: &str, value: Value) {
+        self.set_path_memory(dot_path, value);
+        self.flush_disk();
     }
 
     pub fn get_bool(&self, dot_path: &str, default: bool) -> bool {

@@ -9,7 +9,11 @@ pub fn apply_autostart(enabled: bool) {
         if let Ok(exe) = std::env::current_exe() {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            let quoted = format!("\"{}\"", exe.display());
+            let raw_exe = exe.display().to_string();
+            if raw_exe.contains('"') || raw_exe.contains('\r') || raw_exe.contains('\n') {
+                return;
+            }
+            let quoted = format!("\"{raw_exe}\"");
             let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
             if enabled {
                 let _ = std::process::Command::new("reg")
@@ -38,8 +42,11 @@ pub fn apply_autostart(enabled: bool) {
                     let escaped_exec = exe
                         .display()
                         .to_string()
+                        .replace('\r', "")
+                        .replace('\n', "")
                         .replace('\\', "\\\\")
                         .replace('"', "\\\"")
+                        .replace('%', "%%")
                         .replace('$', "\\$")
                         .replace('`', "\\`");
                     let content = format!(
@@ -58,7 +65,7 @@ pub fn apply_autostart(enabled: bool) {
 
 #[tauri::command]
 pub fn ytmr_get_config(state: State<'_, ConfigState>) -> Value {
-    state.get_all()
+    state.get_sanitized()
 }
 
 #[tauri::command]
@@ -142,6 +149,38 @@ pub fn ytmr_tray_get_state(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
+pub fn ytmr_api_update_state(state: State<'_, crate::local_api::LocalApiState>, snapshot: Value) {
+    state.update(snapshot);
+}
+
+const EMBEDDED_INDEX_JSON: &str = include_str!("../index.json");
+
+#[tauri::command]
+pub fn ytmr_read_local_index() -> Value {
+    const MAX_INDEX_BYTES: u64 = 20 * 1024 * 1024;
+    if let Some(target) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.join("index.json")))
+    {
+        if let Ok(meta) = std::fs::symlink_metadata(&target) {
+            if !meta.file_type().is_symlink() && meta.is_file() && meta.len() <= MAX_INDEX_BYTES {
+                if let Some(v) = std::fs::read_to_string(&target)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                    .filter(|v| v.is_object())
+                {
+                    return json!({ "ok": true, "source": "local", "entries": v });
+                }
+            }
+        }
+    }
+    match serde_json::from_str::<Value>(EMBEDDED_INDEX_JSON) {
+        Ok(v) if v.is_object() => json!({ "ok": true, "source": "embedded", "entries": v }),
+        _ => json!({ "error": "invalid embedded index.json", "entries": {} }),
+    }
+}
+
+#[tauri::command]
 pub fn ytmr_set_system_option(
     app: AppHandle,
     state: State<'_, ConfigState>,
@@ -156,10 +195,28 @@ pub fn ytmr_set_system_option(
                 let _ = win.set_always_on_top(b);
             }
         }
+        "localApiEnabled" => {
+            let b = value.as_bool().unwrap_or(false);
+            state.set_path("system.localApiEnabled", json!(b));
+            if b {
+                let _ = crate::local_api::ensure_token(&state);
+                crate::local_api::start_server_if_enabled(app.clone());
+            }
+        }
+        "regenerateApiToken" => {
+            let tok = crate::local_api::generate_token();
+            state.set_path("system.localApiToken", json!(tok));
+        }
         "tray" => {
             let b = value.as_bool().unwrap_or(false);
             state.set_path("system.tray", json!(b));
             let _ = crate::tray::ensure_tray(&app);
+            if b {
+                let app_main = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    crate::tray::ensure_tray_menu_window(&app_main);
+                });
+            }
         }
         "trayClickPlayPause" => {
             let b = value.as_bool().unwrap_or(false);
@@ -174,14 +231,15 @@ pub fn ytmr_set_system_option(
             let b = value.as_bool().unwrap_or(true);
             state.set_path("system.resumeLastTrack", json!(b));
         }
-        "accentColor" => {
+        "accentColor" | "gruvboxAccent" => {
             if let Some(color) = value.as_str() {
-                state.set_path("system.accentColor", json!(color));
-            }
-        }
-        "gruvboxAccent" => {
-            if let Some(color) = value.as_str() {
-                state.set_path("system.gruvboxAccent", json!(color));
+                let s = color.trim();
+                let valid = (s.len() == 4 || s.len() == 7)
+                    && s.starts_with('#')
+                    && s[1..].bytes().all(|b| b.is_ascii_hexdigit());
+                if valid {
+                    state.set_path(&format!("system.{key}"), json!(s));
+                }
             }
         }
         "language" => {
@@ -210,7 +268,7 @@ pub fn ytmr_set_system_option(
         }
         _ => {}
     }
-    state.get_all()
+    state.get_sanitized()
 }
 
 #[tauri::command]

@@ -1,9 +1,15 @@
 mod commands;
 mod config;
+mod local_api;
 mod tray;
 
 use config::ConfigState;
 use serde_json::json;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
+use std::time::Duration;
 use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -43,6 +49,8 @@ const APP_JS: &str = concat!(
     include_str!("../../frontend/plugins/clean-home.js"),
     "\n;\n",
     include_str!("../../frontend/plugins/new-design.js"),
+    "\n;\n",
+    include_str!("../../frontend/plugins/uncut.js"),
     "\n;\nwindow.YTMR && window.YTMR.boot();\n"
 );
 
@@ -67,7 +75,7 @@ pub fn run() {
                         None
                     };
                     if let Some(c) = cmd {
-                        let _ = app.emit("ytmr:command", json!({ "cmd": c }));
+                        let _ = app.emit_to("main", "ytmr:command", json!({ "cmd": c }));
                     }
                 })
                 .build(),
@@ -82,8 +90,8 @@ pub fn run() {
 
             let raw_w = cfg.get_f64("window.width", 1240.0);
             let raw_h = cfg.get_f64("window.height", 780.0);
-            let width = if raw_w < 700.0 { 1240.0 } else { raw_w };
-            let height = if raw_h < 500.0 { 780.0 } else { raw_h };
+            let width = if raw_w < 520.0 { 1240.0 } else { raw_w };
+            let height = if raw_h < 400.0 { 780.0 } else { raw_h };
             let pos_x = cfg.get_f64("window.x", f64::NAN);
             let pos_y = cfg.get_f64("window.y", f64::NAN);
             let maximized = cfg.get_bool("window.maximized", false);
@@ -99,8 +107,12 @@ pub fn run() {
                 commands::apply_autostart(true);
             }
 
+            let mut sanitized_cfg = cfg.get_sanitized();
+            if let Some(sys) = sanitized_cfg.get_mut("system").and_then(serde_json::Value::as_object_mut) {
+                sys.remove("localApiToken");
+            }
             let initial_cfg_json =
-                serde_json::to_string(&cfg.get_all()).unwrap_or_else(|_| "{}".to_string());
+                serde_json::to_string(&sanitized_cfg).unwrap_or_else(|_| "{}".to_string());
             let page_css_json =
                 serde_json::to_string(PAGE_CSS).unwrap_or_else(|_| "\"\"".to_string());
             let shadow_css_json =
@@ -108,7 +120,7 @@ pub fn run() {
 
             let pkg_ver = env!("CARGO_PKG_VERSION");
             let preload_script = format!(
-                "if (window.self === window.top && window.location.hostname.endsWith('music.youtube.com')) {{\n\
+                "if (window.self === window.top && (window.location.hostname === 'music.youtube.com' || window.location.hostname.endsWith('.music.youtube.com'))) {{\n\
                    window.__YTMR_CONFIG__ = {initial_cfg_json};\n\
                    window.__YTMR_VERSION__ = \"{pkg_ver}\";\n\
                    window.__YTMR_PAGE_CSS__ = {page_css_json};\n\
@@ -131,6 +143,8 @@ pub fn run() {
 
             app.manage(cfg);
             app.manage(tray::TrayTrackState::default());
+            app.manage(local_api::LocalApiState::default());
+            local_api::start_server_if_enabled(handle.clone());
 
             let url: tauri::Url = "https://music.youtube.com".parse().unwrap();
 
@@ -155,7 +169,9 @@ pub fn run() {
                 browser_args.push("--no-proxy-server");
             } else if !proxy_cfg.is_empty() && !proxy_cfg.eq_ignore_ascii_case("system") {
                 if let Ok(proxy_url) = proxy_cfg.parse::<tauri::Url>() {
-                    builder = builder.proxy_url(proxy_url);
+                    if matches!(proxy_url.scheme(), "http" | "https" | "socks5" | "socks5h") {
+                        builder = builder.proxy_url(proxy_url);
+                    }
                 }
             }
             builder = builder.additional_browser_args(&browser_args.join(" "));
@@ -186,7 +202,7 @@ pub fn run() {
                     if host == "accounts.google.com"
                         || host == "myaccount.google.com"
                         || host == "consent.youtube.com"
-                        || host.ends_with(".youtube.com")
+                        || host == "music.youtube.com"
                     {
                         tauri::webview::NewWindowResponse::Allow
                     } else {
@@ -219,27 +235,42 @@ pub fn run() {
 
             let win_clone = win.clone();
             let app_handle = handle.clone();
+            let bounds_gen = Arc::new(AtomicU64::new(0));
             win.on_window_event(move |event| {
                 let state = app_handle.state::<ConfigState>();
+                let schedule_flush = |app_ref: &tauri::AppHandle, gen_ref: &Arc<AtomicU64>| {
+                    let next = gen_ref.fetch_add(1, Ordering::SeqCst) + 1;
+                    let app_bg = app_ref.clone();
+                    let gen_bg = Arc::clone(gen_ref);
+                    let _ = std::thread::Builder::new()
+                        .name("ytmr-bounds-flush".to_string())
+                        .spawn(move || {
+                            std::thread::sleep(Duration::from_millis(400));
+                            if gen_bg.load(Ordering::SeqCst) == next {
+                                app_bg.state::<ConfigState>().flush_disk();
+                            }
+                        });
+                };
                 match event {
                     WindowEvent::Resized(PhysicalSize { width, height }) => {
                         if *width > 0 && *height > 0 && !win_clone.is_minimized().unwrap_or(false) {
                             let is_max = win_clone.is_maximized().unwrap_or(false);
                             let prev_max = state.get_bool("window.maximized", false);
                             if is_max != prev_max {
-                                let _ = app_handle.emit("ytmr:maximized", json!(is_max));
+                                let _ = app_handle.emit_to("main", "ytmr:maximized", json!(is_max));
                             }
-                            state.set_path("window.maximized", json!(is_max));
+                            state.set_path_memory("window.maximized", json!(is_max));
                             if !is_max {
                                 if let Ok(scale) = win_clone.scale_factor() {
                                     let lw = (*width as f64 / scale).round() as i64;
                                     let lh = (*height as f64 / scale).round() as i64;
-                                    if lw >= 500 && lh >= 380 {
-                                        state.set_path("window.width", json!(lw));
-                                        state.set_path("window.height", json!(lh));
+                                    if lw >= 520 && lh >= 400 {
+                                        state.set_path_memory("window.width", json!(lw));
+                                        state.set_path_memory("window.height", json!(lh));
                                     }
                                 }
                             }
+                            schedule_flush(&app_handle, &bounds_gen);
                         }
                     }
                     WindowEvent::Moved(PhysicalPosition { x, y }) => {
@@ -250,13 +281,15 @@ pub fn run() {
                                 let lx = (*x as f64 / scale).round() as i64;
                                 let ly = (*y as f64 / scale).round() as i64;
                                 if lx > -32000 && ly > -32000 {
-                                    state.set_path("window.x", json!(lx));
-                                    state.set_path("window.y", json!(ly));
+                                    state.set_path_memory("window.x", json!(lx));
+                                    state.set_path_memory("window.y", json!(ly));
+                                    schedule_flush(&app_handle, &bounds_gen);
                                 }
                             }
                         }
                     }
                     WindowEvent::CloseRequested { api, .. } => {
+                        state.flush_disk();
                         let tray_visible = app_handle
                             .tray_by_id("main-tray")
                             .is_some();
@@ -278,6 +311,8 @@ pub fn run() {
             commands::ytmr_update_track,
             commands::ytmr_tray_action,
             commands::ytmr_tray_get_state,
+            commands::ytmr_api_update_state,
+            commands::ytmr_read_local_index,
             commands::ytmr_set_system_option,
             commands::ytmr_open_external,
         ])

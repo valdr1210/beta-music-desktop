@@ -10,6 +10,8 @@ fn main() {
                 "ytmr_open_external",
                 "ytmr_tray_action",
                 "ytmr_tray_get_state",
+                "ytmr_api_update_state",
+                "ytmr_read_local_index",
             ]),
         ),
     )

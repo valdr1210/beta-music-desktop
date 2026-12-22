@@ -27,7 +27,13 @@ struct TrackInfo {
 }
 
 fn emit_cmd(app: &AppHandle, cmd: &str) {
-    let _ = app.emit("ytmr:command", json!({ "cmd": cmd }));
+    let _ = app.emit_to("main", "ytmr:command", json!({ "cmd": cmd }));
+}
+
+fn is_valid_hex_color(s: &str) -> bool {
+    (s.len() == 4 || s.len() == 7)
+        && s.starts_with('#')
+        && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn apply_rounded_corners(win: &tauri::WebviewWindow) {
@@ -91,17 +97,31 @@ pub fn get_tray_state_json(app: &AppHandle) -> Value {
     } else {
         "none".to_string()
     };
-    let accent = if effective_preset == "gruvbox" {
+    let accent_raw = if effective_preset == "gruvbox" {
         cfg.get_path("system.gruvboxAccent")
             .as_str()
             .unwrap_or("#fabd2f")
+            .trim()
             .to_string()
     } else {
         cfg.get_path("system.accentColor")
             .as_str()
             .unwrap_or("#eaddff")
+            .trim()
             .to_string()
     };
+    let accent = if is_valid_hex_color(&accent_raw) {
+        accent_raw
+    } else if effective_preset == "gruvbox" {
+        "#fabd2f".to_string()
+    } else {
+        "#eaddff".to_string()
+    };
+    let lang = cfg
+        .get_path("system.language")
+        .as_str()
+        .unwrap_or("ru_RU")
+        .to_string();
 
     json!({
         "title": title,
@@ -109,6 +129,7 @@ pub fn get_tray_state_json(app: &AppHandle) -> Value {
         "paused": paused,
         "accent": accent,
         "preset": effective_preset,
+        "lang": lang,
     })
 }
 
@@ -150,18 +171,7 @@ pub fn ensure_tray_menu_window(app: &AppHandle) {
     });
 }
 
-fn toggle_tray_menu(app: &AppHandle, click_pos: PhysicalPosition<f64>) {
-    let Some(win) = app.get_webview_window("tray-menu") else {
-        let app_main = app.clone();
-        let _ = app.run_on_main_thread(move || ensure_tray_menu_window(&app_main));
-        return;
-    };
-
-    if win.is_visible().unwrap_or(false) {
-        let _ = win.hide();
-        return;
-    }
-
+fn show_tray_menu_at(app: &AppHandle, win: &tauri::WebviewWindow, click_pos: PhysicalPosition<f64>) {
     if let Some(state) = app.try_state::<TrayTrackState>() {
         if let Ok(mut guard) = state.inner.lock() {
             guard.last_opened = Some(Instant::now());
@@ -198,6 +208,26 @@ fn toggle_tray_menu(app: &AppHandle, click_pos: PhysicalPosition<f64>) {
     let _ = win.set_always_on_top(true);
     let _ = win.show();
     let _ = win.set_focus();
+}
+
+fn toggle_tray_menu(app: &AppHandle, click_pos: PhysicalPosition<f64>) {
+    let Some(win) = app.get_webview_window("tray-menu") else {
+        let app_main = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            ensure_tray_menu_window(&app_main);
+            if let Some(created) = app_main.get_webview_window("tray-menu") {
+                show_tray_menu_at(&app_main, &created, click_pos);
+            }
+        });
+        return;
+    };
+
+    if win.is_visible().unwrap_or(false) {
+        let _ = win.hide();
+        return;
+    }
+
+    show_tray_menu_at(app, &win, click_pos);
 }
 
 pub fn handle_tray_action(app: &AppHandle, action: &str) {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-api-update-state"
+description = "Enables the ytmr_api_update_state command without any pre-configured scope."
+commands.allow = ["ytmr_api_update_state"]
+
+[[permission]]
+identifier = "deny-ytmr-api-update-state"
+description = "Denies the ytmr_api_update_state command without any pre-configured scope."
+commands.deny = ["ytmr_api_update_state"]

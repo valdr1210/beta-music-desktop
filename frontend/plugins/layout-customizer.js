@@ -4,6 +4,7 @@
   let editMode = false;
   let hoveredEl = null;
   let observer = null;
+  let hideDebounce = null;
 
   const EDITABLE_SELECTORS = [
     'ytmusic-cast-button',
@@ -418,7 +419,11 @@
       applyAll(cfg);
       if (observer) observer.disconnect();
       observer = new MutationObserver(() => {
-        applyDynamicHiding(window.YTMR.getPluginConfig('layoutCustomizer'));
+        if (hideDebounce) return;
+        hideDebounce = setTimeout(() => {
+          hideDebounce = null;
+          applyDynamicHiding(window.YTMR.getPluginConfig('layoutCustomizer'));
+        }, 180);
       });
       observer.observe(document.documentElement, {
         childList: true,
@@ -430,6 +435,10 @@
     },
     stop() {
       setEditMode(false);
+      if (hideDebounce) {
+        clearTimeout(hideDebounce);
+        hideDebounce = null;
+      }
       if (observer) {
         observer.disconnect();
         observer = null;

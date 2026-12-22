@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-read-local-index"
+description = "Enables the ytmr_read_local_index command without any pre-configured scope."
+commands.allow = ["ytmr_read_local_index"]
+
+[[permission]]
+identifier = "deny-ytmr-read-local-index"
+description = "Denies the ytmr_read_local_index command without any pre-configured scope."
+commands.deny = ["ytmr_read_local_index"]

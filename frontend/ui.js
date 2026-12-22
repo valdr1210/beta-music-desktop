@@ -18,6 +18,7 @@
   let toastTimer = null;
   let hudEl = null;
   let hudTimer = null;
+  let prevFocusedEl = null;
 
   const ACCENT_PRESETS = [
     { hex: '#EADDFF', label: 'Lavender' },
@@ -203,7 +204,7 @@
               { [setting.key]: ta.value },
               { skipUiUpdate: true },
             );
-            window.YTMR.toast('CSS применён');
+            window.YTMR.toast(tr('CSS применён'));
           }
         },
       });
@@ -241,7 +242,7 @@
                     { [setting.key]: ta.value },
                     { skipUiUpdate: true },
                   );
-                  window.YTMR.toast('CSS applied');
+                  window.YTMR.toast(tr('CSS применён'));
                 },
               },
               tr('Применить'),
@@ -389,14 +390,22 @@
     };
 
     const proxyVal = sys.proxy || 'system';
+    const proxyLower = String(proxyVal).toLowerCase();
     const proxyMode =
-      proxyVal === 'off' ? 'off' : proxyVal === 'system' ? 'system' : 'custom';
+      ['off', 'none', 'direct'].includes(proxyLower)
+        ? 'off'
+        : proxyLower === 'system'
+          ? 'system'
+          : 'custom';
     const proxyInput = h('input', {
       type: 'text',
       className: 'm3-input',
-      value: proxyMode === 'custom' ? proxyVal : '',
-      placeholder: 'socks5://127.0.0.1:1080 или http://127.0.0.1:7890',
-      'aria-label': 'Адрес прокси-сервера',
+      value: proxyMode === 'custom' && proxyVal !== 'custom' ? proxyVal : '',
+      placeholder:
+        proxyVal === 'custom'
+          ? tr('Прокси с авторизацией активен (введите новый для замены)')
+          : 'socks5://127.0.0.1:1080 / http://127.0.0.1:7890',
+      'aria-label': tr('Адрес прокси-сервера'),
     });
 
     const setProxyMode = async (modeVal, msg) => {
@@ -481,8 +490,8 @@
               'div',
               { className: 'm3-segmented', role: 'group', 'aria-label': tr('Режим прокси') },
               [
-                { id: 'system', label: tr('Системный'), msg: 'System proxy enabled (restart required)' },
-                { id: 'off', label: tr('Выключен'), msg: 'Proxy disabled (restart required)' },
+                { id: 'system', label: tr('Системный'), msg: tr('Включён системный прокси (нужен перезапуск)') },
+                { id: 'off', label: tr('Выключен'), msg: tr('Прокси отключён (нужен перезапуск)') },
               ].map((opt) => {
                 const on = proxyMode === opt.id;
                 return h(
@@ -509,7 +518,12 @@
                     const val = proxyInput.value.trim();
                     if (!val || /^(system|off|none|direct)$/i.test(val)) {
                       const mode = val ? val.toLowerCase() : 'system';
-                      await setProxyMode(mode, mode === 'system' ? 'Включён системный прокси (нужен перезапуск)' : 'Прокси отключён (нужен перезапуск)');
+                      await setProxyMode(
+                        mode,
+                        mode === 'system'
+                          ? tr('Включён системный прокси (нужен перезапуск)')
+                          : tr('Прокси отключён (нужен перезапуск)'),
+                      );
                       return;
                     }
                     try {
@@ -517,15 +531,66 @@
                       if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(u.protocol)) {
                         throw new Error('bad scheme');
                       }
-                      await setProxyMode(val, 'Прокси сохранён (нужен перезапуск)');
+                      await setProxyMode(val, tr('Прокси сохранён (нужен перезапуск)'));
                     } catch (_) {
-                      window.YTMR.toast('Неверный адрес прокси (http://, https://, socks5://)');
+                      window.YTMR.toast(tr('Неверный адрес прокси (http://, https://, socks5://)'));
                     }
                   },
                 },
                 tr('Применить'),
               ),
             ),
+          ),
+          h(
+            'div',
+            { className: 'list-item' },
+            h(
+              'div',
+              { className: 'list-row' },
+              h(
+                'div',
+                { className: 'list-text' },
+                h('div', { className: 'list-title' }, tr('Локальный API (127.0.0.1:8766)')),
+                h('div', { className: 'list-desc' }, tr('Выключен по умолчанию. Требует заголовок X-Api-Token.')),
+              ),
+              m3Switch(Boolean(sys.localApiEnabled), tr('Локальный API (127.0.0.1:8766)'), () =>
+                window.YTMR.setSystemOption('localApiEnabled', !sys.localApiEnabled),
+              ),
+            ),
+            sys.localApiEnabled
+              ? h(
+                  'div',
+                  { style: { display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px' } },
+                  h('input', {
+                    type: 'text',
+                    className: 'm3-input',
+                    readOnly: true,
+                    value: sys.localApiToken || '',
+                    'aria-label': 'X-Api-Token',
+                  }),
+                  h(
+                    'button',
+                    {
+                      className: 'm3-tonal-btn sm',
+                      onClick: async () => {
+                        try {
+                          await navigator.clipboard.writeText(sys.localApiToken || '');
+                          window.YTMR.toast(tr('Токен скопирован'));
+                        } catch (_) {}
+                      },
+                    },
+                    tr('Копировать'),
+                  ),
+                  h(
+                    'button',
+                    {
+                      className: 'm3-tonal-btn sm',
+                      onClick: () => window.YTMR.setSystemOption('regenerateApiToken', true),
+                    },
+                    tr('Обновить'),
+                  ),
+                )
+              : null,
           ),
           h(
             'div',
@@ -567,7 +632,10 @@
   };
 
   const buildThemesTab = (tabThemes) => {
-    const cssCfg = window.YTMR.getPluginConfig('newDesign');
+    const newDesignCfg = window.YTMR.getPluginConfig('newDesign');
+    const cssCfg = newDesignCfg?.enabled
+      ? newDesignCfg
+      : window.YTMR.getPluginConfig('customCss');
     const isGruvbox = Boolean(cssCfg?.enabled && cssCfg?.preset === 'gruvbox');
     const accentKey = isGruvbox ? 'gruvboxAccent' : 'accentColor';
     const presets = isGruvbox ? GRUVBOX_ACCENT_PRESETS : ACCENT_PRESETS;
@@ -655,25 +723,70 @@
     ];
   };
 
-  const LANG_FLAGS = {
-    ru_RU: '<rect width="24" height="6" fill="#fff"/><rect y="6" width="24" height="6" fill="#0039a6"/><rect y="12" width="24" height="6" fill="#d52b1e"/>',
-    en_US: '<rect width="24" height="18" fill="#b22234"/><rect y="2.6" width="24" height="2" fill="#fff"/><rect y="6.6" width="24" height="2" fill="#fff"/><rect y="10.6" width="24" height="2" fill="#fff"/><rect y="14.6" width="24" height="2" fill="#fff"/><rect width="10.5" height="9.5" fill="#3c3b6e"/><circle cx="2.5" cy="2.5" r="0.7" fill="#fff"/><circle cx="5.2" cy="2.5" r="0.7" fill="#fff"/><circle cx="7.9" cy="2.5" r="0.7" fill="#fff"/><circle cx="3.8" cy="4.8" r="0.7" fill="#fff"/><circle cx="6.6" cy="4.8" r="0.7" fill="#fff"/><circle cx="2.5" cy="7.1" r="0.7" fill="#fff"/><circle cx="5.2" cy="7.1" r="0.7" fill="#fff"/><circle cx="7.9" cy="7.1" r="0.7" fill="#fff"/>',
-    zh_CN: '<rect width="24" height="18" fill="#de2910"/><polygon points="5.2,2.6 5.9,4.7 8.1,4.7 6.3,6 7,8.1 5.2,6.8 3.4,8.1 4.1,6 2.3,4.7 4.5,4.7" fill="#ffde00"/><circle cx="9.8" cy="3.1" r="0.75" fill="#ffde00"/><circle cx="11.1" cy="4.8" r="0.75" fill="#ffde00"/><circle cx="10.9" cy="7" r="0.75" fill="#ffde00"/><circle cx="9.4" cy="8.4" r="0.75" fill="#ffde00"/>',
-    de_DE: '<rect width="24" height="6" fill="#181818"/><rect y="6" width="24" height="6" fill="#dd0000"/><rect y="12" width="24" height="6" fill="#ffce00"/>',
-    fr_FR: '<rect width="8" height="18" fill="#002395"/><rect x="8" width="8" height="18" fill="#fff"/><rect x="16" width="8" height="18" fill="#ed2939"/>',
-    es_ES: '<rect width="24" height="4.5" fill="#aa151b"/><rect y="4.5" width="24" height="9" fill="#f1bf00"/><rect y="13.5" width="24" height="4.5" fill="#aa151b"/><rect x="5" y="6.8" width="2.4" height="4.2" rx="0.6" fill="#aa151b"/>',
-    pt_BR: '<rect width="24" height="18" fill="#009c3b"/><polygon points="12,2.6 21,9 12,15.4 3,9" fill="#ffdf00"/><circle cx="12" cy="9" r="3.4" fill="#002776"/><path d="M8.8 8.7c2-.9 4.4-.9 6.4 0" stroke="#fff" stroke-width="0.9" fill="none"/>',
-    ja_JP: '<rect width="24" height="18" fill="#fff"/><circle cx="12" cy="9" r="4.8" fill="#bc002d"/>',
+  const LANG_FLAG_SHAPES = {
+    ru_RU: [
+      ['rect', { width: 24, height: 6, fill: '#fff' }],
+      ['rect', { y: 6, width: 24, height: 6, fill: '#0039a6' }],
+      ['rect', { y: 12, width: 24, height: 6, fill: '#d52b1e' }],
+    ],
+    en_US: [
+      ['rect', { width: 24, height: 18, fill: '#b22234' }],
+      ['rect', { y: 2.6, width: 24, height: 2, fill: '#fff' }],
+      ['rect', { y: 6.6, width: 24, height: 2, fill: '#fff' }],
+      ['rect', { y: 10.6, width: 24, height: 2, fill: '#fff' }],
+      ['rect', { y: 14.6, width: 24, height: 2, fill: '#fff' }],
+      ['rect', { width: 10.5, height: 9.5, fill: '#3c3b6e' }],
+      ['circle', { cx: 2.5, cy: 2.5, r: 0.7, fill: '#fff' }],
+      ['circle', { cx: 5.2, cy: 2.5, r: 0.7, fill: '#fff' }],
+      ['circle', { cx: 7.9, cy: 2.5, r: 0.7, fill: '#fff' }],
+      ['circle', { cx: 3.8, cy: 4.8, r: 0.7, fill: '#fff' }],
+      ['circle', { cx: 6.6, cy: 4.8, r: 0.7, fill: '#fff' }],
+      ['circle', { cx: 2.5, cy: 7.1, r: 0.7, fill: '#fff' }],
+      ['circle', { cx: 5.2, cy: 7.1, r: 0.7, fill: '#fff' }],
+      ['circle', { cx: 7.9, cy: 7.1, r: 0.7, fill: '#fff' }],
+    ],
+    zh_CN: [
+      ['rect', { width: 24, height: 18, fill: '#de2910' }],
+      ['polygon', { points: '5.2,2.6 5.9,4.7 8.1,4.7 6.3,6 7,8.1 5.2,6.8 3.4,8.1 4.1,6 2.3,4.7 4.5,4.7', fill: '#ffde00' }],
+      ['circle', { cx: 9.8, cy: 3.1, r: 0.75, fill: '#ffde00' }],
+      ['circle', { cx: 11.1, cy: 4.8, r: 0.75, fill: '#ffde00' }],
+      ['circle', { cx: 10.9, cy: 7, r: 0.75, fill: '#ffde00' }],
+      ['circle', { cx: 9.4, cy: 8.4, r: 0.75, fill: '#ffde00' }],
+    ],
+    de_DE: [
+      ['rect', { width: 24, height: 6, fill: '#181818' }],
+      ['rect', { y: 6, width: 24, height: 6, fill: '#dd0000' }],
+      ['rect', { y: 12, width: 24, height: 6, fill: '#ffce00' }],
+    ],
+    fr_FR: [
+      ['rect', { width: 8, height: 18, fill: '#002395' }],
+      ['rect', { x: 8, width: 8, height: 18, fill: '#fff' }],
+      ['rect', { x: 16, width: 8, height: 18, fill: '#ed2939' }],
+    ],
+    es_ES: [
+      ['rect', { width: 24, height: 4.5, fill: '#aa151b' }],
+      ['rect', { y: 4.5, width: 24, height: 9, fill: '#f1bf00' }],
+      ['rect', { y: 13.5, width: 24, height: 4.5, fill: '#aa151b' }],
+      ['rect', { x: 5, y: 6.8, width: 2.4, height: 4.2, rx: 0.6, fill: '#aa151b' }],
+    ],
+    pt_BR: [
+      ['rect', { width: 24, height: 18, fill: '#009c3b' }],
+      ['polygon', { points: '12,2.6 21,9 12,15.4 3,9', fill: '#ffdf00' }],
+      ['circle', { cx: 12, cy: 9, r: 3.4, fill: '#002776' }],
+      ['path', { d: 'M8.8 8.7c2-.9 4.4-.9 6.4 0', stroke: '#fff', 'stroke-width': '0.9', fill: 'none' }],
+    ],
+    ja_JP: [
+      ['rect', { width: 24, height: 18, fill: '#fff' }],
+      ['circle', { cx: 12, cy: 9, r: 4.8, fill: '#bc002d' }],
+    ],
   };
 
-  const flagIcon = (code) => {
-    const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    el.setAttribute('viewBox', '0 0 24 18');
-    el.setAttribute('class', 'lang-flag');
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = LANG_FLAGS[code] || '';
-    return el;
-  };
+  const flagIcon = (code) =>
+    h(
+      'svg',
+      { viewBox: '0 0 24 18', className: 'lang-flag', 'aria-hidden': 'true' },
+      (LANG_FLAG_SHAPES[code] || []).map(([tag, attrs]) => h(tag, attrs)),
+    );
 
   const buildLanguageTab = () => {
     const current = window.YTMR_I18N?.getLang?.() || 'en_US';
@@ -776,6 +889,7 @@
   const openHub = (tab = 'plugins') => {
     activeTab = tab;
     if (!modalBackdrop) {
+      prevFocusedEl = shadow?.activeElement || document.activeElement;
       modalBackdrop = h('div', {
         className: 'backdrop',
         onClick: closeHub,
@@ -857,6 +971,7 @@
 
       modalBackdrop.appendChild(hubEl);
       shadow.appendChild(modalBackdrop);
+      tabButtons[activeTab]?.focus?.();
     }
     renderHubModal();
   };
@@ -869,6 +984,12 @@
       hubBodyEl = null;
       hubTitleEl = null;
       tabButtons = {};
+      if (prevFocusedEl && typeof prevFocusedEl.focus === 'function' && prevFocusedEl.isConnected) {
+        try {
+          prevFocusedEl.focus();
+        } catch (_) {}
+      }
+      prevFocusedEl = null;
     }
   };
 
@@ -1045,7 +1166,7 @@
         }
         return 0;
       };
-      const localVer = window.__YTMR_VERSION__ || '1.2.1';
+      const localVer = window.__YTMR_VERSION__ || '1.3.0';
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 6000);
       fetch('https://api.github.com/repos/valdr1210/beta-music-desktop/releases/latest', { signal: ctrl.signal })
@@ -1092,8 +1213,26 @@
       });
 
       window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && modalBackdrop) {
+        if (!modalBackdrop || !hubEl) return;
+        if (e.key === 'Escape') {
           closeHub();
+          return;
+        }
+        if (e.key === 'Tab') {
+          const focusables = Array.from(
+            hubEl.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+          ).filter((el) => el.offsetParent !== null);
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const cur = shadow?.activeElement;
+          if (e.shiftKey && (cur === first || !hubEl.contains(cur))) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && (cur === last || !hubEl.contains(cur))) {
+            e.preventDefault();
+            first.focus();
+          }
         }
       });
     }

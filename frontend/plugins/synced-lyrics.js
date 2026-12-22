@@ -22,6 +22,8 @@
   let activeSource = '';
   let statusMessage = '';
   let fetchToken = 0;
+  let attachTimer = null;
+  let lastProvider = '';
 
   const ensureStyles = () => {
     if (styleEl) return;
@@ -214,14 +216,23 @@
     }
 
     lines.forEach((item) => {
+      const seekToLine = () => {
+        const video = window.YTMR.getVideo();
+        if (video && item.time >= 0) video.currentTime = item.time;
+      };
       const row = h(
         'div',
         {
           className: 'ytmr-lyric-line',
+          role: item.time >= 0 ? 'button' : undefined,
+          tabindex: item.time >= 0 ? '0' : undefined,
           style: { fontSize },
-          onClick: () => {
-            const video = window.YTMR.getVideo();
-            if (video && item.time >= 0) video.currentTime = item.time;
+          onClick: seekToLine,
+          onKeydown: (e) => {
+            if (item.time >= 0 && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              seekToLine();
+            }
           },
         },
         showTc && item.time >= 0
@@ -331,7 +342,9 @@
   const fetchLyrics = async (track) => {
     const cfg = window.YTMR.getPluginConfig('syncedLyrics');
     const provider = cfg.provider || 'auto';
+    lastProvider = provider;
 
+    const token = ++fetchToken;
     lines = [];
     activeSource = '';
     statusMessage = '';
@@ -348,7 +361,6 @@
       return;
     }
 
-    const token = ++fetchToken;
     statusMessage = 'Поиск текста…';
     mountIntoTab();
 
@@ -408,8 +420,9 @@
         lineEls[activeIdx].classList.add('active');
         const tab = findLyricsTab();
         if (tab && tab.getAttribute('aria-hidden') !== 'true') {
+          const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
           lineEls[activeIdx].scrollIntoView({
-            behavior: 'smooth',
+            behavior: reduced ? 'auto' : 'smooth',
             block: 'center',
           });
         }
@@ -456,9 +469,10 @@
       unsubTime = window.YTMR.onTimeUpdate(syncHighlight);
 
       const attachObserver = () => {
+        attachTimer = null;
         const page = document.querySelector('ytmusic-player-page');
         if (!page) {
-          setTimeout(attachObserver, 500);
+          attachTimer = setTimeout(attachObserver, 500);
           return;
         }
         mountIntoTab();
@@ -480,22 +494,40 @@
 
       if (window.YTMR.track?.title) fetchLyrics(window.YTMR.track);
     },
-    onConfigChange() {
-      if (window.YTMR.track?.title) fetchLyrics(window.YTMR.track);
-      else mountIntoTab();
+    onConfigChange(cfg) {
+      const nextProvider = cfg?.provider || 'auto';
+      if (nextProvider !== lastProvider) {
+        if (window.YTMR.track?.title) fetchLyrics(window.YTMR.track);
+        else mountIntoTab();
+      } else {
+        mountIntoTab();
+      }
     },
     stop() {
       fetchToken += 1;
+      if (attachTimer) {
+        clearTimeout(attachTimer);
+        attachTimer = null;
+      }
       unsubTrack?.();
       unsubTime?.();
+      unsubTrack = null;
+      unsubTime = null;
       domObs?.disconnect();
       domObs = null;
       findLyricsTab()?.classList.remove('ytmr-lyrics-active');
       hostEl?.remove();
       hostEl = null;
+      barEl = null;
+      listEl = null;
       styleEl?.remove();
       styleEl = null;
       lines = [];
+      lineEls = [];
+      activeIdx = -1;
+      activeSource = '';
+      statusMessage = '';
+      lastProvider = '';
     },
   });
 })();

@@ -2,19 +2,8 @@
   if (window.__YTMR_PRELOAD_DONE__) return;
   window.__YTMR_PRELOAD_DONE__ = true;
 
-  // 1. Register permissive default TrustedTypes policy before YouTube scripts
-  if (window.trustedTypes && window.trustedTypes.createPolicy) {
-    try {
-      window.trustedTypes.createPolicy('default', {
-        createHTML: (s) => s,
-        createScriptURL: (s) => s,
-        createScript: (s) => s,
-      });
-    } catch (_) {}
-  }
-
-  // 2. Block YouTube's legacy custom-elements-es5-adapter.js
-  new MutationObserver((mutations, obs) => {
+  // 1. Block YouTube's legacy custom-elements-es5-adapter.js (auto-disconnect after 15s)
+  const es5Obs = new MutationObserver((mutations, obs) => {
     for (const m of mutations) {
       for (const n of m.addedNodes) {
         if (
@@ -28,16 +17,25 @@
         }
       }
     }
-  }).observe(document, { subtree: true, childList: true });
+  });
+  es5Obs.observe(document, { subtree: true, childList: true });
+  setTimeout(() => es5Obs.disconnect(), 15000);
 
-  // 3. Inject minimal page layout CSS + early theme CSS before first paint (no FOUC)
+  const SAFE_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+  const safeHex = (val, fallback) =>
+    typeof val === 'string' && SAFE_HEX_RE.test(val.trim()) ? val.trim() : fallback;
+
+  // 2. Inject minimal page layout CSS + early theme CSS before first paint (no FOUC)
   const buildEarlyThemeCss = () => {
     const cfg = window.__YTMR_CONFIG__ || {};
-    const cssCfg = cfg.plugins?.newDesign || cfg.plugins?.customCss;
+    const cssCfg = cfg.plugins?.newDesign?.enabled
+      ? cfg.plugins.newDesign
+      : cfg.plugins?.customCss;
     if (!cssCfg?.enabled) return '';
     const preset = cssCfg.preset === 'glass' ? 'md3' : cssCfg.preset;
-    const accent = (cfg.system?.accentColor || '#EADDFF').toLowerCase();
-    const gruvboxAccent = cfg.system?.gruvboxAccent || '#fabd2f';
+    const accentRaw = safeHex(cfg.system?.accentColor, '#EADDFF');
+    const accent = accentRaw.toLowerCase();
+    const gruvboxAccent = safeHex(cfg.system?.gruvboxAccent, '#fabd2f');
     const md3Surfaces = {
       '#eaddff': { s: '#1D1B20', l: '#25222D', c: '#2D2937', b: '#49454F', t: '#E6E1E5', tv: '#CAC4D0' },
       '#9fe870': { s: '#101712', l: '#141b16', c: '#18221b', b: '#223126', t: '#e2ece3', tv: '#7d9484' },
@@ -85,7 +83,7 @@
       const m = md3Surfaces[accent] || { s: '#1D1B20', l: '#25222D', c: '#2D2937', b: '#49454F', t: '#E6E1E5', tv: '#CAC4D0' };
       presetCss = `
         :root {
-          --ytmr-accent: ${cfg.system?.accentColor || '#EADDFF'};
+          --ytmr-accent: ${accentRaw};
           --ml-surface: ${m.s};
           --ml-surface-low: ${m.l};
           --ml-surface-container: ${m.c};
@@ -109,7 +107,7 @@
         }
         ytmusic-guide-entry-renderer[active] tp-yt-paper-item.ytmusic-guide-entry-renderer,
         ytmusic-guide-entry-renderer[active] #endpoint.ytmusic-guide-entry-renderer {
-          background: color-mix(in srgb, ${cfg.system?.accentColor || '#EADDFF'} 16%, transparent) !important;
+          background: color-mix(in srgb, ${accentRaw} 16%, transparent) !important;
           border-radius: 9999px !important;
         }`;
     }

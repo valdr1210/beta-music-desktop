@@ -2,6 +2,7 @@
   let styleEl = null;
   let observer = null;
   let wasMuted = null;
+  let checkTimer = null;
 
   const applyCss = (cfg) => {
     if (!styleEl) {
@@ -50,11 +51,24 @@
     );
     if (skipBtn) skipBtn.click();
 
-    if (video && Number.isFinite(video.duration) && video.duration > 0) {
+    const hasAdUi = Boolean(
+      skipBtn ||
+        player.classList.contains('ad-interrupting') ||
+        document.querySelector('.ytp-ad-player-overlay, .ytp-ad-text, .ytp-ad-preview-container'),
+    );
+    if (hasAdUi && video && Number.isFinite(video.duration) && video.duration > 0 && video.duration <= 180) {
       if (wasMuted === null) wasMuted = video.muted;
       video.muted = true;
       video.currentTime = video.duration;
     }
+  };
+
+  const scheduleCheckAd = () => {
+    if (checkTimer) return;
+    checkTimer = setTimeout(() => {
+      checkTimer = null;
+      checkAd();
+    }, 120);
   };
 
   window.YTMR.registerPlugin({
@@ -73,7 +87,7 @@
     ],
     start(cfg) {
       applyCss(cfg);
-      observer = new MutationObserver(checkAd);
+      observer = new MutationObserver(scheduleCheckAd);
       if (document.body) {
         observer.observe(document.body, {
           subtree: true,
@@ -87,6 +101,10 @@
       applyCss(cfg);
     },
     stop() {
+      if (checkTimer) {
+        clearTimeout(checkTimer);
+        checkTimer = null;
+      }
       const video = window.YTMR?.getVideo?.();
       if (wasMuted !== null && video) {
         video.muted = wasMuted;

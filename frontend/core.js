@@ -29,7 +29,12 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const h = (tag, attrs = {}, ...children) => {
     const isSvg =
-      tag === 'svg' || tag === 'path' || tag === 'circle' || tag === 'rect' || tag === 'line';
+      tag === 'svg' ||
+      tag === 'path' ||
+      tag === 'circle' ||
+      tag === 'rect' ||
+      tag === 'line' ||
+      tag === 'polygon';
     const el = isSvg
       ? document.createElementNS(SVG_NS, tag)
       : document.createElement(tag);
@@ -258,7 +263,15 @@
         uiListeners.forEach((fn) => fn());
       }
       const updated = await invoke('ytmr_set_system_option', { key, value });
-      if (updated) window.__YTMR_CONFIG__ = updated;
+      if (updated) {
+        window.__YTMR_CONFIG__ = updated;
+        if (
+          !opts.skipUiUpdate &&
+          (key === 'localApiEnabled' || key === 'regenerateApiToken' || key === 'proxy')
+        ) {
+          uiListeners.forEach((fn) => fn());
+        }
+      }
     },
 
     registerPlugin(def) {
@@ -288,7 +301,7 @@
       return document.querySelector('video');
     },
 
-    playerCommand(cmd) {
+    playerCommand(cmd, extra) {
       const api = this.getPlayerApi();
       const video = this.getVideo();
       switch (cmd) {
@@ -300,6 +313,10 @@
             document.querySelector('#play-pause-button')?.click();
           }
           break;
+        case 'play':
+          if (video) video.play().catch(() => {});
+          else if (api?.playVideo) api.playVideo();
+          break;
         case 'pause':
           video?.pause();
           break;
@@ -309,6 +326,64 @@
         case 'prev':
           document.querySelector('.previous-button.ytmusic-player-bar')?.click();
           break;
+        case 'like': {
+          const btn = document.querySelector(
+            'ytmusic-player-bar #like-button-renderer button[aria-label*="like" i]:not([aria-label*="dislike" i]), ytmusic-player-bar #like-button-renderer .like button',
+          );
+          btn?.click();
+          break;
+        }
+        case 'dislike': {
+          const btn = document.querySelector(
+            'ytmusic-player-bar #like-button-renderer button[aria-label*="dislike" i], ytmusic-player-bar #like-button-renderer .dislike button',
+          );
+          btn?.click();
+          break;
+        }
+        case 'shuffle':
+          document.querySelector('ytmusic-player-bar .shuffle')?.click();
+          break;
+        case 'repeat':
+          document.querySelector('ytmusic-player-bar .repeat')?.click();
+          break;
+        case 'seek': {
+          const sec = Number(extra?.sec);
+          if (Number.isFinite(sec) && sec >= 0) {
+            if (video) video.currentTime = sec;
+            else if (api?.seekTo) api.seekTo(sec, true);
+          }
+          break;
+        }
+        case 'volume': {
+          const raw = Number(extra?.value);
+          if (Number.isFinite(raw)) {
+            const val = Math.max(0, Math.min(100, Math.round(raw)));
+            if (video) {
+              video.volume = val / 100;
+              if (val > 0 && video.muted) video.muted = false;
+            }
+            if (api?.setVolume) {
+              api.setVolume(val);
+              if (val > 0 && api.unMute) api.unMute();
+            }
+            const slider = document.querySelector('ytmusic-player-bar #volume-slider');
+            if (slider) {
+              slider.value = val;
+              slider.dispatchEvent(new CustomEvent('change', { bubbles: true, composed: true }));
+            }
+          }
+          break;
+        }
+        case 'play-index': {
+          const idx = Number(extra?.index);
+          const items = document.querySelectorAll('ytmusic-player-queue #contents ytmusic-player-queue-item');
+          const item = Number.isInteger(idx) && idx >= 0 ? items[idx] : null;
+          if (item) {
+            const target = item.querySelector('ytmusic-play-button-renderer, .play-button, .song-title') || item;
+            target.click();
+          }
+          break;
+        }
         case 'open-hub':
           this.openHub?.('plugins');
           break;
@@ -478,9 +553,9 @@
         }
       }
 
-      // Listen to Rust commands (tray & global media keys)
+      // Listen to Rust commands (tray, global media keys & optional local API)
       listenTauri('ytmr:command', (payload) => {
-        if (payload?.cmd) this.playerCommand(payload.cmd);
+        if (payload?.cmd) this.playerCommand(payload.cmd, payload);
       });
 
       const syncMaximized = (isMax) => {
@@ -576,6 +651,85 @@
         const videoId = vd.video_id || new URLSearchParams(location.search).get('v') || '';
         const duration = Number(video?.duration || api?.getDuration?.() || 0);
         const paused = video ? video.paused : true;
+
+        if (this.config?.system?.localApiEnabled) {
+          const readQueue = () => {
+            const rows = document.querySelectorAll('ytmusic-player-queue #contents ytmusic-player-queue-item');
+            const out = [];
+            const limit = Math.min(rows.length, 30);
+            for (let i = 0; i < limit; i++) {
+              const row = rows[i];
+              const tEl = row.querySelector('.song-title');
+              const aEl = row.querySelector('.byline');
+              const dEl = row.querySelector('.duration');
+              const iEl = row.querySelector('img');
+              const link = row.querySelector('a[href*="v="]')?.getAttribute('href') || '';
+              const vidMatch = link.match(/[?&]v=([^&]+)/);
+              const durText = (dEl?.textContent || '').trim();
+              const durParts = durText.split(':').map((n) => parseInt(n, 10) || 0);
+              const durSec = durParts.length === 3
+                ? durParts[0] * 3600 + durParts[1] * 60 + durParts[2]
+                : durParts.length === 2
+                  ? durParts[0] * 60 + durParts[1]
+                  : 0;
+              out.push({
+                index: i,
+                video_id: vidMatch ? vidMatch[1] : '',
+                title: (tEl?.textContent || '').trim(),
+                artist: (aEl?.textContent || '').trim(),
+                duration_sec: durSec,
+                cover_url: iEl?.src || '',
+              });
+            }
+            return out;
+          };
+
+          const likeStatus = document
+            .querySelector('ytmusic-player-bar #like-button-renderer')
+            ?.getAttribute('like-status') || '';
+          const repeatModeRaw = (
+            document.querySelector('ytmusic-player-bar')?.getAttribute('repeat-mode_') ||
+            document.querySelector('ytmusic-player-bar .repeat')?.getAttribute('aria-label') ||
+            ''
+          ).toUpperCase();
+          const repeat = repeatModeRaw.includes('ONE') || repeatModeRaw.includes('ОДИН')
+            ? 'one'
+            : repeatModeRaw.includes('ALL') || repeatModeRaw.includes('ВСЕ')
+              ? 'all'
+              : 'off';
+          const shuffleBtn = document.querySelector('ytmusic-player-bar .shuffle');
+          const shuffle = Boolean(
+            shuffleBtn?.getAttribute('aria-pressed') === 'true' ||
+            document.querySelector('ytmusic-player-bar')?.hasAttribute('shuffle-on_'),
+          );
+          const slider = document.querySelector('ytmusic-player-bar #volume-slider');
+          const volRaw = slider && slider.value !== undefined && slider.value !== ''
+            ? Number(slider.value)
+            : video
+              ? video.volume * 100
+              : api?.getVolume?.() ?? 100;
+          const volume = Number.isFinite(volRaw) ? Math.max(0, Math.min(100, Math.round(volRaw))) : 100;
+          const posSec = video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+
+          invoke('ytmr_api_update_state', {
+            snapshot: {
+              video_id: videoId,
+              title,
+              artist,
+              album,
+              cover_url: artwork,
+              paused,
+              position_sec: posSec,
+              duration_sec: Number.isFinite(duration) ? duration : 0,
+              liked: likeStatus === 'LIKE',
+              disliked: likeStatus === 'DISLIKE',
+              shuffle,
+              repeat,
+              volume,
+              queue: readQueue(),
+            },
+          });
+        }
 
         const key = `${videoId}|${title}|${artist}|${paused}|${artwork}`;
         if (key !== lastKey) {

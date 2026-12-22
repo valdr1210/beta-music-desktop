@@ -3,8 +3,13 @@
   let ctx = null;
   let rafId = 0;
   let dataArr = null;
+  let unsubTrack = null;
+  let unsubTime = null;
+  let running = false;
 
   let lastBottomSync = 0;
+  let lastAccentSync = 0;
+  let cachedAccent = '#eaddff';
 
   const syncBottom = () => {
     if (!canvas) return;
@@ -53,27 +58,53 @@
     syncBottom();
   };
 
-  let clearedWhilePaused = false;
+  const isReducedMotion = () =>
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+
+  const stopLoop = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
+
+  const ensureLoop = () => {
+    if (!running || !canvas || !ctx) return;
+    if (document.hidden || isReducedMotion() || window.YTMR.track?.paused) {
+      stopLoop();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    if (!rafId) {
+      rafId = requestAnimationFrame(drawFrame);
+    }
+  };
+
+  const onVisibilityChange = () => ensureLoop();
 
   const drawFrame = (now) => {
+    rafId = 0;
+    if (!running || !canvas || !ctx) return;
+    if (document.hidden || isReducedMotion() || window.YTMR.track?.paused) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
     rafId = requestAnimationFrame(drawFrame);
-    if (!canvas || !ctx) return;
 
     if (now - lastBottomSync > 300) {
       lastBottomSync = now;
       syncBottom();
     }
+    if (now - lastAccentSync > 500) {
+      lastAccentSync = now;
+      cachedAccent =
+        getComputedStyle(document.documentElement)
+          .getPropertyValue('--ytmr-accent')
+          .trim() || '#eaddff';
+    }
 
     const w = canvas.width;
     const h = canvas.height;
-    if (window.YTMR.track?.paused) {
-      if (!clearedWhilePaused) {
-        ctx.clearRect(0, 0, w, h);
-        clearedWhilePaused = true;
-      }
-      return;
-    }
-    clearedWhilePaused = false;
     ctx.clearRect(0, 0, w, h);
     const analyser = window.YTMR.getAudioAnalyser();
     if (!analyser) return;
@@ -84,10 +115,7 @@
     }
     analyser.getByteFrequencyData(dataArr);
 
-    const accent =
-      getComputedStyle(document.documentElement)
-        .getPropertyValue('--ytmr-accent')
-        .trim() || '#eaddff';
+    const accent = cachedAccent;
     const cfg = window.YTMR.getPluginConfig('visualizer');
     const mode = cfg.mode || 'bars';
 
@@ -173,17 +201,31 @@
       },
     ],
     start(cfg) {
+      running = true;
       ensureCanvas(cfg);
       window.addEventListener('resize', onResize);
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(drawFrame);
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      unsubTrack = window.YTMR.onTrackChange(ensureLoop);
+      unsubTime = window.YTMR.onTimeUpdate(() => {
+        if (!rafId && !window.YTMR.track?.paused && !document.hidden) {
+          ensureLoop();
+        }
+      });
+      ensureLoop();
     },
     onConfigChange(cfg) {
       ensureCanvas(cfg);
+      ensureLoop();
     },
     stop() {
-      cancelAnimationFrame(rafId);
+      running = false;
+      stopLoop();
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      unsubTrack?.();
+      unsubTime?.();
+      unsubTrack = null;
+      unsubTime = null;
       canvas?.remove();
       canvas = null;
       ctx = null;

@@ -76,7 +76,8 @@
   };
 
   const applyVisuals = (cfg) => {
-    const baseHex = window.YTMR.config.system?.accentColor || '#eaddff';
+    const rawAccent = String(window.YTMR.config.system?.accentColor || '').trim();
+    const baseHex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(rawAccent) ? rawAccent : '#eaddff';
     const { r, g, b } = cfg.dynamicAccent ? currentColor : parseHexRgb(baseHex);
     const hex = cfg.dynamicAccent ? `rgb(${r}, ${g}, ${b})` : baseHex;
     document.documentElement.style.setProperty('--ytmr-accent', hex);

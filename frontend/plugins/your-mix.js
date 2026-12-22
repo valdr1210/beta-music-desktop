@@ -269,6 +269,7 @@
     usedSeedIds: new Set(),
     refilling: false,
     lastAdvanceAt: 0,
+    lastAdvancedFromId: '',
     boundVideo: null,
     boundNextBtn: null,
   };
@@ -504,11 +505,13 @@
     }
   }
 
-  function advanceMixTrack() {
+  function advanceMixTrack(fromVideoId = '') {
     if (!mixState.active || mixState.queue.length === 0) return false;
     const now = Date.now();
-    if (now - mixState.lastAdvanceAt < 900) return true;
+    if (now - mixState.lastAdvanceAt < 2500) return true;
+    if (fromVideoId && mixState.lastAdvancedFromId === fromVideoId) return true;
     mixState.lastAdvanceAt = now;
+    if (fromVideoId) mixState.lastAdvancedFromId = fromVideoId;
     if (mixState.index + 1 >= mixState.queue.length) {
       refillMixQueueIfNeeded();
       return false;
@@ -533,20 +536,46 @@
     return true;
   }
 
+  let playbackHookAbort = null;
+
+  function clearMixPlaybackHooks() {
+    if (playbackHookAbort) {
+      playbackHookAbort.abort();
+      playbackHookAbort = null;
+    }
+    mixState.boundVideo = null;
+    mixState.boundNextBtn = null;
+    mixState.boundPrevBtn = null;
+  }
+
   function bindMixPlaybackHooks() {
+    if (!playbackHookAbort) {
+      playbackHookAbort = new AbortController();
+    }
+    const signal = playbackHookAbort.signal;
     const v = window.YTMR?.getVideo?.() || document.querySelector('video');
     if (v && mixState.boundVideo !== v) {
       mixState.boundVideo = v;
       // Trigger slightly before track end so YT Music's own single-seed autoplay never hijacks the queue
-      v.addEventListener('timeupdate', () => {
-        if (!mixState.active || mixState.queue.length <= 1) return;
-        if (v.duration > 10 && v.currentTime > 1 && v.duration - v.currentTime <= 0.7) {
-          advanceMixTrack();
-        }
-      });
-      v.addEventListener('ended', () => {
-        if (mixState.active) advanceMixTrack();
-      });
+      v.addEventListener(
+        'timeupdate',
+        () => {
+          if (!mixState.active || mixState.queue.length <= 1) return;
+          const curVid = new URLSearchParams(location.search).get('v') || window.YTMR?.track?.videoId || '';
+          if (v.duration > 10 && v.currentTime > 1 && v.duration - v.currentTime <= 0.7) {
+            advanceMixTrack(curVid);
+          }
+        },
+        { signal },
+      );
+      v.addEventListener(
+        'ended',
+        () => {
+          const curVid = new URLSearchParams(location.search).get('v') || window.YTMR?.track?.videoId || '';
+          if (mixState.active) advanceMixTrack(curVid);
+        },
+        { signal },
+      );
     }
     const nextBtn = document.querySelector('ytmusic-player-bar .next-button');
     if (nextBtn && mixState.boundNextBtn !== nextBtn) {
@@ -559,7 +588,7 @@
           e.stopPropagation();
           advanceMixTrack();
         },
-        true,
+        { capture: true, signal },
       );
     }
     const prevBtn = document.querySelector('ytmusic-player-bar .previous-button');
@@ -575,15 +604,31 @@
           e.stopPropagation();
           prevMixTrack();
         },
-        true,
+        { capture: true, signal },
       );
     }
   }
 
-  const PLAY_SVG =
-    '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
-  const PAUSE_SVG =
-    '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+  const PLAY_PATH_D = 'M8 5v14l11-7z';
+  const PAUSE_PATH_D = 'M6 19h4V5H6v14zm8-14v14h4V5h-4z';
+
+  function setPlayIconSvg(btn, playing) {
+    let pathEl = btn.querySelector('path');
+    if (!pathEl) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('width', '26');
+      svg.setAttribute('height', '26');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'currentColor');
+      svg.setAttribute('aria-hidden', 'true');
+      pathEl = document.createElementNS(ns, 'path');
+      svg.appendChild(pathEl);
+      btn.textContent = '';
+      btn.appendChild(svg);
+    }
+    pathEl.setAttribute('d', playing ? PAUSE_PATH_D : PLAY_PATH_D);
+  }
 
   let isPlayingState = false;
   let mixStarted = false;
@@ -691,7 +736,7 @@
     if (panel.dataset.ytmrKey === key) return;
     panel.dataset.ytmrKey = key;
 
-    panel.innerHTML = '';
+    panel.textContent = '';
 
     // Clean single header matching YT Music spacing (no glued "Ваш миксИсточник:")
     const hdr = document.createElement('div');
@@ -840,10 +885,10 @@
     isPlayingState = playing;
     const btn = card.querySelector('[data-ytmr-mix-play="1"]');
     if (btn) {
-      const target = playing ? PAUSE_SVG : PLAY_SVG;
-      if (btn.getAttribute('data-state') !== (playing ? 'pause' : 'play')) {
-        btn.setAttribute('data-state', playing ? 'pause' : 'play');
-        btn.innerHTML = target;
+      const nextState = playing ? 'pause' : 'play';
+      if (btn.getAttribute('data-state') !== nextState) {
+        btn.setAttribute('data-state', nextState);
+        setPlayIconSvg(btn, playing);
       }
     }
   }
@@ -971,7 +1016,7 @@
     ].join(';');
     playBtn.setAttribute('data-ytmr-mix-play', '1');
     playBtn.setAttribute('data-state', 'play');
-    playBtn.innerHTML = PLAY_SVG;
+    setPlayIconSvg(playBtn, false);
     card.appendChild(playBtn);
     syncCardPlayIcon(card);
 
@@ -1104,49 +1149,76 @@
     let cachedCols = getThemeColors();
     let lastColorCheck = 0;
     let lastFrameAt = 0;
+    const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+
+    const drawOnce = (now) => {
+      const rect = card.getBoundingClientRect();
+      const onScreen = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+      if (!onScreen) return;
+      lastFrameAt = now;
+      const rawW = Math.max(1, canvas.clientWidth);
+      const rawH = Math.max(1, canvas.clientHeight);
+      const scale = Math.min(0.6, 560 / rawW);
+      const w = Math.max(1, Math.floor(rawW * scale));
+      const h = Math.max(1, Math.floor(rawH * scale));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        gl.viewport(0, 0, w, h);
+      }
+      current.x += (target.x - current.x) * 0.1;
+      current.y += (target.y - current.y) * 0.1;
+
+      if (now - lastColorCheck > 500) {
+        lastColorCheck = now;
+        cachedCols = getThemeColors();
+      }
+      const cols = cachedCols;
+      gl.uniform1f(u.time, now * 0.001 * 0.45);
+      gl.uniform2f(u.res, w, h);
+      gl.uniform2f(u.mouse, current.x, current.y);
+      gl.uniform3fv(u.c1, cols.c1);
+      gl.uniform3fv(u.c2, cols.c2);
+      gl.uniform3fv(u.c3, cols.c3);
+      gl.uniform3fv(u.c4, cols.c4);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
 
     const render = (now) => {
+      rafId = null;
       if (!card.isConnected) {
         stopAnim();
         return;
       }
+      if (document.hidden) return;
       // Cap liquid-wave shader at ~30fps and low internal resolution (~10x less GPU work, identical smooth look)
-      if (!document.hidden && now - lastFrameAt >= 33) {
-        const rect = card.getBoundingClientRect();
-        const onScreen = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
-        if (onScreen) {
-          lastFrameAt = now;
-          const rawW = Math.max(1, canvas.clientWidth);
-          const rawH = Math.max(1, canvas.clientHeight);
-          const scale = Math.min(0.6, 560 / rawW);
-          const w = Math.max(1, Math.floor(rawW * scale));
-          const h = Math.max(1, Math.floor(rawH * scale));
-          if (canvas.width !== w || canvas.height !== h) {
-            canvas.width = w;
-            canvas.height = h;
-            gl.viewport(0, 0, w, h);
-          }
-          current.x += (target.x - current.x) * 0.1;
-          current.y += (target.y - current.y) * 0.1;
-
-          if (now - lastColorCheck > 500) {
-            lastColorCheck = now;
-            cachedCols = getThemeColors();
-          }
-          const cols = cachedCols;
-          gl.uniform1f(u.time, now * 0.001 * 0.45);
-          gl.uniform2f(u.res, w, h);
-          gl.uniform2f(u.mouse, current.x, current.y);
-          gl.uniform3fv(u.c1, cols.c1);
-          gl.uniform3fv(u.c2, cols.c2);
-          gl.uniform3fv(u.c3, cols.c3);
-          gl.uniform3fv(u.c4, cols.c4);
-          gl.drawArrays(gl.TRIANGLES, 0, 6);
-        }
+      if (now - lastFrameAt >= 33) {
+        drawOnce(now);
       }
-      rafId = requestAnimationFrame(render);
+      if (!reducedMotion) {
+        rafId = requestAnimationFrame(render);
+      }
     };
-    rafId = requestAnimationFrame(render);
+
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (!card.isConnected) return;
+        if (document.hidden) {
+          if (rafId != null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+        } else if (rafId == null && !reducedMotion) {
+          rafId = requestAnimationFrame(render);
+        }
+      },
+      { signal: shaderAbort.signal },
+    );
+
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(render);
+    }
   }
 
   function syncCardMargins(card) {
@@ -1237,6 +1309,7 @@
         }
         mixState.active = false;
         mixStarted = false;
+        clearMixPlaybackHooks();
         document.body.classList.remove('ytmr-mix-active');
         document.getElementById(MIX_QUEUE_PANEL_ID)?.remove();
         document.getElementById(MIX_QUEUE_STYLE_ID)?.remove();

@@ -19,6 +19,20 @@
   };
 
   let layoutObs = null;
+  let pendingTimers = new Set();
+  const trackTimeout = (fn, ms) => {
+    const id = setTimeout(() => {
+      pendingTimers.delete(id);
+      fn();
+    }, ms);
+    pendingTimers.add(id);
+    return id;
+  };
+  const clearTrackedTimers = () => {
+    pendingTimers.forEach((id) => clearTimeout(id));
+    pendingTimers.clear();
+  };
+
   window.YTMR.registerPlugin({
     id: 'unobtrusive',
     name: 'Ненавязчивый плеер',
@@ -35,7 +49,7 @@
             document.querySelector('ytmusic-player-bar .toggle-player-page-button') ||
             document.querySelector('.toggle-player-page-button');
           toggleBtn?.click();
-          setTimeout(() => {
+          trackTimeout(() => {
             document.body.classList.remove('ytmr-closing-player');
           }, 350);
           return true;
@@ -48,7 +62,7 @@
           didClickPlay = true;
           document.body.classList.add('ytmr-closing-player');
           [80, 220, 480, 800].forEach((delay) => {
-            setTimeout(() => {
+            trackTimeout(() => {
               if (!didClickPlay) {
                 document.body.classList.remove('ytmr-closing-player');
                 return;
@@ -57,7 +71,7 @@
               closeIfOpen(layout);
             }, delay);
           });
-          setTimeout(() => {
+          trackTimeout(() => {
             document.body.classList.remove('ytmr-closing-player');
           }, 950);
         };
@@ -75,7 +89,7 @@
       const watchLayout = () => {
         const layout = document.querySelector('ytmusic-app-layout');
         if (!layout) {
-          setTimeout(watchLayout, 600);
+          trackTimeout(watchLayout, 600);
           return;
         }
         layoutObs = new MutationObserver(() => {
@@ -91,6 +105,8 @@
       watchLayout();
     },
     stop() {
+      clearTrackedTimers();
+      didClickPlay = false;
       if (window.YTMR) {
         delete window.YTMR._markUnobtrusivePlay;
       }
@@ -106,6 +122,8 @@
   // 2. Auto-skip disliked songs
   let dislikeTimer = null;
   let lastSkippedTitle = '';
+  let pendingDislikeKey = '';
+  let pendingDislikeCount = 0;
 
   window.YTMR.registerPlugin({
     id: 'skipDisliked',
@@ -115,11 +133,28 @@
     defaultConfig: { enabled: true },
     start() {
       dislikeTimer = setInterval(() => {
-        const likeRenderer = document.getElementById('like-button-renderer');
+        const likeRenderer = document.querySelector('ytmusic-player-bar #like-button-renderer');
         const status = likeRenderer?.getAttribute('like-status');
         const title = window.YTMR.track?.title || '';
         const dedupKey = window.YTMR.track?.videoId || title;
-        if (status === 'DISLIKE' && dedupKey && dedupKey !== lastSkippedTitle) {
+        const video = window.YTMR.getVideo?.();
+        if (status !== 'DISLIKE' || !dedupKey || dedupKey === lastSkippedTitle) {
+          pendingDislikeKey = '';
+          pendingDislikeCount = 0;
+          return;
+        }
+        if (video && video.currentTime < 0.6) {
+          return;
+        }
+        if (pendingDislikeKey === dedupKey) {
+          pendingDislikeCount += 1;
+        } else {
+          pendingDislikeKey = dedupKey;
+          pendingDislikeCount = 1;
+        }
+        if (pendingDislikeCount >= 2) {
+          pendingDislikeKey = '';
+          pendingDislikeCount = 0;
           lastSkippedTitle = dedupKey;
           window.YTMR.toast(`Пропущен дизлайк: ${title || dedupKey}`);
           window.YTMR.playerCommand('next');
@@ -129,6 +164,9 @@
     stop() {
       clearInterval(dislikeTimer);
       dislikeTimer = null;
+      lastSkippedTitle = '';
+      pendingDislikeKey = '';
+      pendingDislikeCount = 0;
     },
   });
 
@@ -175,7 +213,7 @@
     if (slider) {
       try {
         slider.value = vol;
-        slider.dispatchEvent(new Event('change', { bubbles: true }));
+        slider.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
       } catch (_) {}
     }
     if (typeof bar?.updateVolume === 'function') {

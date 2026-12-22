@@ -13,14 +13,13 @@
     "core:event:default",
     "core:window:default",
     "core:window:allow-start-dragging",
-    "core:webview:default",
-    "opener:default",
-    "global-shortcut:default",
     "allow-ytmr-get-config",
     "allow-ytmr-save-config",
     "allow-ytmr-window-action",
     "allow-ytmr-update-track",
     "allow-ytmr-set-system-option",
-    "allow-ytmr-open-external"
+    "allow-ytmr-open-external",
+    "allow-ytmr-api-update-state",
+    "allow-ytmr-read-local-index"
   ]
 }
