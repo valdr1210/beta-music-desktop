@@ -1,6 +1,7 @@
 (function () {
   const { h, invoke } = window.YTMR;
   const t = (key) => window.YTMR_I18N?.t(key) || key;
+  const tr = (ruText) => window.YTMR_I18N?.tr?.(ruText) ?? ruText;
 
   let shadow = null;
   let modalBackdrop = null;
@@ -98,10 +99,10 @@
         h(
           'div',
           { className: 'list-text' },
-          h('div', { className: 'list-title' }, setting.label),
-          setting.description ? h('div', { className: 'list-desc' }, setting.description) : null,
+          h('div', { className: 'list-title' }, tr(setting.label)),
+          setting.description ? h('div', { className: 'list-desc' }, tr(setting.description)) : null,
         ),
-        m3Switch(on, setting.label || setting.key, () =>
+        m3Switch(on, tr(setting.label || setting.key), () =>
           window.YTMR.updatePluginConfig(pluginId, { [setting.key]: !on }),
         ),
       );
@@ -117,17 +118,17 @@
             window.YTMR.updatePluginConfig(pluginId, { [setting.key]: !on }),
         },
         on ? svgIcon(ICONS.check, 13, 2.2) : null,
-        setting.label,
+        tr(setting.label),
       );
     }
     if (setting.type === 'select') {
       return h(
         'div',
         { className: 'control-group' },
-        h('span', {}, setting.label),
+        h('span', {}, tr(setting.label)),
         h(
           'div',
-          { className: 'm3-segmented', role: 'group', 'aria-label': setting.label },
+          { className: 'm3-segmented', role: 'group', 'aria-label': tr(setting.label) },
           setting.options.map((opt) => {
             const selected = String(val) === String(opt.value);
             const nextVal =
@@ -143,7 +144,7 @@
                   }),
               },
               selected ? svgIcon(ICONS.check, 12, 2.2) : null,
-              opt.label,
+              tr(opt.label),
             );
           }),
         ),
@@ -154,7 +155,7 @@
       return h(
         'label',
         { className: 'control-group' },
-        setting.label,
+        tr(setting.label),
         h('input', {
           type: 'range',
           className: 'm3-slider',
@@ -162,7 +163,7 @@
           max: setting.max,
           step: setting.step || 1,
           value: val,
-          'aria-label': setting.label,
+          'aria-label': tr(setting.label),
           onInput: (e) => {
             const num = Number(e.target.value);
             valSpan.textContent = `${num}${setting.unit || ''}`;
@@ -214,7 +215,7 @@
         h(
           'div',
           { className: 'control-block-head' },
-          h('span', {}, setting.label),
+          h('span', {}, tr(setting.label)),
           h(
             'div',
             { style: { display: 'flex', gap: '6px' } },
@@ -227,7 +228,7 @@
                   window.YTMR.updatePluginConfig(pluginId, { [setting.key]: '' });
                 },
               },
-              'Очистить',
+              tr('Очистить'),
             ),
             h(
               'button',
@@ -240,10 +241,10 @@
                     { [setting.key]: ta.value },
                     { skipUiUpdate: true },
                   );
-                  window.YTMR.toast('CSS применён');
+                  window.YTMR.toast('CSS applied');
                 },
               },
-              'Применить',
+              tr('Применить'),
             ),
           ),
         ),
@@ -254,7 +255,7 @@
       return h(
         'div',
         { className: 'control-group' },
-        h('span', {}, setting.label),
+        h('span', {}, tr(setting.label)),
         h(
           'div',
           { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } },
@@ -269,7 +270,7 @@
                     window.YTMR.getPluginConfig(pluginId),
                   ),
               },
-              btn.label,
+              tr(btn.label),
             ),
           ),
         ),
@@ -296,8 +297,8 @@
         h(
           'div',
           { className: 'list-text' },
-          h('div', { className: 'list-title' }, plg.name),
-          h('div', { className: 'list-desc' }, plg.description),
+          h('div', { className: 'list-title' }, tr(plg.name)),
+          h('div', { className: 'list-desc' }, tr(plg.description)),
         ),
         h(
           'div',
@@ -307,8 +308,8 @@
                 'button',
                 {
                   className: `expand-btn ${isExpanded ? 'on' : ''}`,
-                  title: 'Параметры расширения',
-                  'aria-label': `Настроить ${plg.name}`,
+                  title: tr('Параметры расширения'),
+                  'aria-label': tr(plg.name),
                   'aria-expanded': String(isExpanded),
                   onClick: () => {
                     if (expandedPlugins.has(plg.id)) {
@@ -358,7 +359,7 @@
         h(
           'div',
           {},
-          h('div', { className: 'section-label' }, 'Плеер и управление'),
+          h('div', { className: 'section-label' }, tr('Плеер и управление')),
           h('div', { className: 'list-group' }, interfacePlgs.map((p) => buildPluginItem(p))),
         ),
       );
@@ -446,7 +447,7 @@
       h(
         'div',
         {},
-        h('div', { className: 'section-label' }, 'Сеть и конфигурация'),
+        h('div', { className: 'section-label' }, tr('Сеть и конфигурация')),
         h(
           'div',
           { className: 'list-group' },
@@ -459,29 +460,29 @@
               h(
                 'div',
                 { className: 'list-title' },
-                'Прокси-сервер',
+                tr('Прокси-сервер'),
                 h(
                   'span',
                   { className: 'list-badge' },
                   proxyMode === 'off'
-                    ? 'Выключен'
+                    ? tr('Выключен')
                     : proxyMode === 'system'
-                      ? 'Системный'
-                      : 'Свой',
+                      ? tr('Системный')
+                      : tr('Свой'),
                 ),
               ),
               h(
                 'div',
                 { className: 'list-desc' },
-                'Изменение режима прокси применяется после перезапуска приложения.',
+                tr('Изменение режима прокси применяется после перезапуска приложения.'),
               ),
             ),
             h(
               'div',
-              { className: 'm3-segmented', role: 'group', 'aria-label': 'Режим прокси' },
+              { className: 'm3-segmented', role: 'group', 'aria-label': tr('Режим прокси') },
               [
-                { id: 'system', label: 'Системный', msg: 'Включён системный прокси (нужен перезапуск)' },
-                { id: 'off', label: 'Выключен', msg: 'Прокси отключён (нужен перезапуск)' },
+                { id: 'system', label: tr('Системный'), msg: 'System proxy enabled (restart required)' },
+                { id: 'off', label: tr('Выключен'), msg: 'Proxy disabled (restart required)' },
               ].map((opt) => {
                 const on = proxyMode === opt.id;
                 return h(
@@ -522,7 +523,7 @@
                     }
                   },
                 },
-                'Применить',
+                tr('Применить'),
               ),
             ),
           ),
@@ -535,7 +536,7 @@
               h(
                 'div',
                 { className: 'list-text' },
-                h('div', { className: 'list-title' }, 'Конфигурация'),
+                h('div', { className: 'list-title' }, tr('Конфигурация')),
                 h('div', { className: 'list-desc' }, 'ytm-rust-config.json'),
               ),
               h(
@@ -547,7 +548,7 @@
                     className: 'm3-tonal-btn',
                     onClick: () => window.YTMR.setSystemOption('openConfig', true),
                   },
-                  'Открыть файл',
+                  tr('Открыть файл'),
                 ),
                 h(
                   'button',
@@ -555,7 +556,7 @@
                     className: 'm3-tonal-btn',
                     onClick: () => invoke('ytmr_window_action', { action: 'restart' }),
                   },
-                  'Перезапустить',
+                  tr('Перезапустить'),
                 ),
               ),
             ),
@@ -608,8 +609,8 @@
                 {
                   className: `color-swatch ${isOn ? 'on' : ''}`,
                   style: { backgroundColor: p.hex },
-                  title: p.label,
-                  'aria-label': p.label,
+                  title: tr(p.label),
+                  'aria-label': tr(p.label),
                   'aria-pressed': String(isOn),
                   onClick: () =>
                     window.YTMR.setSystemOption(accentKey, p.hex),
@@ -675,7 +676,7 @@
   };
 
   const buildLanguageTab = () => {
-    const current = window.YTMR_I18N?.getLang?.() || 'ru_RU';
+    const current = window.YTMR_I18N?.getLang?.() || 'en_US';
     const langs = window.YTMR_I18N?.LANGUAGES || [];
 
     return [
@@ -1033,6 +1034,56 @@
     );
 
     shadow.appendChild(titlebar);
+
+    if (!window.__YTMR_UPDATE_CHECKED__) {
+      window.__YTMR_UPDATE_CHECKED__ = true;
+      const compareSemver = (a, b) => {
+        const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+        const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+        for (let i = 0; i < 3; i++) {
+          if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+        }
+        return 0;
+      };
+      const localVer = window.__YTMR_VERSION__ || '1.2.1';
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      fetch('https://api.github.com/repos/valdr1210/beta-music-desktop/releases/latest', { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          clearTimeout(timer);
+          const tag = data?.tag_name;
+          if (!tag || compareSemver(tag, localVer) <= 0) return;
+          if (shadow.querySelector('.update-pill')) return;
+          const isRu = window.YTMR_I18N?.getLang?.() === 'ru_RU';
+          const pill = h(
+            'div',
+            { className: 'update-pill', role: 'status' },
+            h('span', { className: 'update-pill-dot', 'aria-hidden': 'true' }),
+            h('span', {}, isRu ? `Доступна ${tag}` : `${tag} available`),
+            h(
+              'button',
+              {
+                className: 'update-pill-btn',
+                onClick: () =>
+                  invoke('ytmr_open_external', { url: 'https://bettermusic.abrdns.com/#downloads' }),
+              },
+              isRu ? 'Скачать' : 'Download',
+            ),
+            h(
+              'button',
+              {
+                className: 'update-pill-close',
+                'aria-label': isRu ? 'Закрыть' : 'Dismiss',
+                onClick: () => pill.remove(),
+              },
+              '×',
+            ),
+          );
+          shadow.appendChild(pill);
+        })
+        .catch(() => clearTimeout(timer));
+    }
 
     if (!uiListenersBound) {
       uiListenersBound = true;

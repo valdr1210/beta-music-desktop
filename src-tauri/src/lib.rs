@@ -106,9 +106,11 @@ pub fn run() {
             let shadow_css_json =
                 serde_json::to_string(SHADOW_CSS).unwrap_or_else(|_| "\"\"".to_string());
 
+            let pkg_ver = env!("CARGO_PKG_VERSION");
             let preload_script = format!(
                 "if (window.self === window.top && window.location.hostname.endsWith('music.youtube.com')) {{\n\
                    window.__YTMR_CONFIG__ = {initial_cfg_json};\n\
+                   window.__YTMR_VERSION__ = \"{pkg_ver}\";\n\
                    window.__YTMR_PAGE_CSS__ = {page_css_json};\n\
                    window.__YTMR_SHADOW_CSS__ = {shadow_css_json};\n\
                    {PRELOAD_JS}\n\
