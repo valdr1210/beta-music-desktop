@@ -9,6 +9,7 @@
 
   let lastBottomSync = 0;
   let lastAccentSync = 0;
+  let lastDrawAt = 0;
   let cachedAccent = '#eaddff';
 
   const syncBottom = () => {
@@ -91,11 +92,14 @@
     }
     rafId = requestAnimationFrame(drawFrame);
 
-    if (now - lastBottomSync > 300) {
+    if (now - lastDrawAt < 33) return;
+    lastDrawAt = now;
+
+    if (now - lastBottomSync > 1500) {
       lastBottomSync = now;
       syncBottom();
     }
-    if (now - lastAccentSync > 500) {
+    if (now - lastAccentSync > 1500) {
       lastAccentSync = now;
       cachedAccent =
         getComputedStyle(document.documentElement)

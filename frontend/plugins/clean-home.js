@@ -3,7 +3,6 @@
 
   const STYLE_ID = 'ytmr-clean-home-style';
   const HIDDEN_SHELF_ATTR = 'data-ytmr-extra-shelf';
-  const EXPAND_BTN_ID = 'ytmr-show-more-shelves';
 
   // Core Home shelves kept visible by default (Russian + English)
   const CORE_SHELF_TITLES = [
@@ -21,7 +20,6 @@
 
   let observer = null;
   let scanTimer = null;
-  let expanded = false;
   let activeCfg = { enabled: true, limitShelves: true, minimalCards: true };
 
   function ensureStyle() {
@@ -118,32 +116,6 @@
       `);
     }
 
-    rules.push(`
-      #${EXPAND_BTN_ID} {
-        display: flex;
-        justify-content: center;
-        padding: 20px 101px 40px 101px;
-        box-sizing: border-box;
-      }
-      #${EXPAND_BTN_ID} button {
-        appearance: none;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: rgba(255, 255, 255, 0.06);
-        color: rgba(255, 255, 255, 0.86);
-        font-family: inherit;
-        font-size: 13px;
-        font-weight: 500;
-        padding: 10px 22px;
-        border-radius: 999px;
-        cursor: pointer;
-        transition: background 0.16s ease, border-color 0.16s ease;
-      }
-      #${EXPAND_BTN_ID} button:hover {
-        background: rgba(255, 255, 255, 0.12);
-        border-color: rgba(255, 255, 255, 0.24);
-      }
-    `);
-
     el.textContent = rules.join('\n');
   }
 
@@ -155,7 +127,6 @@
     document.querySelectorAll(`[${HIDDEN_SHELF_ATTR}]`).forEach((el) => {
       el.removeAttribute(HIDDEN_SHELF_ATTR);
     });
-    document.getElementById(EXPAND_BTN_ID)?.remove();
   }
 
   function getShelfTitle(shelf) {
@@ -167,34 +138,6 @@
 
   function isHomePage() {
     return location.pathname === '/' || location.pathname === '';
-  }
-
-  function syncExpandButton(host, hiddenCount) {
-    let wrap = document.getElementById(EXPAND_BTN_ID);
-    if (!activeCfg.limitShelves || !isHomePage() || hiddenCount === 0 && !expanded) {
-      wrap?.remove();
-      return;
-    }
-    if (!wrap) {
-      wrap = document.createElement('div');
-      wrap.id = EXPAND_BTN_ID;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.addEventListener('click', () => {
-        expanded = !expanded;
-        scan();
-      });
-      wrap.appendChild(btn);
-      host.appendChild(wrap);
-    } else if (wrap.parentElement !== host || host.lastElementChild !== wrap) {
-      host.appendChild(wrap);
-    }
-    const btn = wrap.querySelector('button');
-    if (btn) {
-      btn.textContent = expanded
-        ? 'Скрыть лишние подборки'
-        : `Показать ещё подборки (${hiddenCount})`;
-    }
   }
 
   function scan() {
@@ -221,12 +164,10 @@
 
     if (!activeCfg.limitShelves) {
       shelves.forEach((s) => s.removeAttribute(HIDDEN_SHELF_ATTR));
-      document.getElementById(EXPAND_BTN_ID)?.remove();
       return;
     }
 
     const seenCore = new Set();
-    let hiddenCount = 0;
 
     shelves.forEach((shelf) => {
       // Skip shelves already hidden by hideVideos plugin
@@ -243,16 +184,9 @@
       if (isCore && !isDuplicate) {
         shelf.removeAttribute(HIDDEN_SHELF_ATTR);
       } else {
-        hiddenCount += 1;
-        if (expanded) {
-          shelf.removeAttribute(HIDDEN_SHELF_ATTR);
-        } else {
-          shelf.setAttribute(HIDDEN_SHELF_ATTR, '1');
-        }
+        shelf.setAttribute(HIDDEN_SHELF_ATTR, '1');
       }
     });
-
-    syncExpandButton(host, hiddenCount);
   }
 
   function scheduleScan() {
@@ -268,7 +202,6 @@
           { enabled: true, limitShelves: true, minimalCards: true },
           cfg || {},
         );
-        expanded = false;
         ensureStyle();
         scan();
         if (!observer) {

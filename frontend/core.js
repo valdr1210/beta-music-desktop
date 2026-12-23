@@ -244,8 +244,11 @@
 
       applyVars(document.documentElement);
       applyVars(document.getElementById('ytmr-host'));
+      const themesKey = `${hex}|${gruvboxHex}`;
+      const themesChanged = this._lastThemesAccentKey !== themesKey;
+      this._lastThemesAccentKey = themesKey;
       const themesPlg = plugins.get('themes');
-      if (themesPlg?._active) {
+      if (themesPlg?._active && themesChanged) {
         themesPlg.onConfigChange?.(this.getPluginConfig('themes'));
       }
     },
@@ -449,7 +452,26 @@
         const repair = () => {
           try {
             this.ensureUI?.();
-            this.applyAccentColor?.();
+            if (!document.documentElement.style.getPropertyValue('--ytmr-accent')) {
+              this.applyAccentColor?.();
+            }
+            const nd = plugins.get('newDesign');
+            const ndCfg = nd ? this.getPluginConfig('newDesign') : null;
+            if (nd && ndCfg?.enabled) {
+              if (document.body && !document.body.classList.contains('ytmr-new-design')) {
+                document.body.classList.add('ytmr-new-design');
+              }
+              const cssMod = this._designModules?.customCss;
+              const st = document.getElementById('ytmr-plg-custom-css');
+              if (cssMod && (!st || !st.isConnected)) {
+                cssMod._active = true;
+                cssMod.onConfigChange?.({
+                  enabled: true,
+                  preset: ndCfg.preset,
+                  css: ndCfg.css,
+                });
+              }
+            }
             syncScrollState();
           } catch (_) {}
         };
@@ -459,7 +481,7 @@
         window.addEventListener('load', repair);
         window.addEventListener('pageshow', repair);
         window.addEventListener('yt-navigate-finish', repair);
-        setInterval(repair, 1500);
+        setInterval(repair, 3000);
       }
       const earlyCssPlg = plugins.get('newDesign');
       if (earlyCssPlg && this.getPluginConfig('newDesign').enabled) {

@@ -551,7 +551,7 @@
                 'div',
                 { className: 'list-text' },
                 h('div', { className: 'list-title' }, tr('Локальный API (127.0.0.1:8766)')),
-                h('div', { className: 'list-desc' }, tr('Выключен по умолчанию. Требует заголовок X-Api-Token.')),
+                h('div', { className: 'list-desc' }, tr('Требует заголовок X-Api-Token.')),
               ),
               m3Switch(Boolean(sys.localApiEnabled), tr('Локальный API (127.0.0.1:8766)'), () =>
                 window.YTMR.setSystemOption('localApiEnabled', !sys.localApiEnabled),

@@ -307,18 +307,23 @@
   `;
 
   const applyCss = (cfg) => {
-    if (!styleEl) {
+    const root = document.head || document.documentElement;
+    if (!root) return;
+    if (!styleEl || !styleEl.isConnected) {
       styleEl =
+        styleEl ||
         document.getElementById('ytmr-plg-custom-css') ||
         document.createElement('style');
       styleEl.id = 'ytmr-plg-custom-css';
-      if (!styleEl.parentNode) document.head.appendChild(styleEl);
+      if (!styleEl.isConnected) root.appendChild(styleEl);
     }
     const key = cfg.preset === 'glass' ? 'md3' : cfg.preset;
     const presetCss = PRESETS[key] || '';
     const userCss = cfg.css || '';
     styleEl.textContent = `${BASE_TRANSPARENT}\n${presetCss}\n${userCss}`;
-    document.getElementById('ytmr-early-theme')?.remove();
+    if (styleEl.isConnected) {
+      document.getElementById('ytmr-early-theme')?.remove();
+    }
 
     const shadowHost = document.getElementById('ytmr-host');
     if (shadowHost) {

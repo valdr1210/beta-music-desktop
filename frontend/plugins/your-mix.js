@@ -1048,7 +1048,14 @@
   }
 
   function startShader(card, canvas) {
-    const gl = canvas.getContext('webgl');
+    const gl = canvas.getContext('webgl', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'low-power',
+    });
     if (!gl) return;
 
     const vsSource = `
@@ -1056,7 +1063,7 @@
       void main() { gl_Position = vec4(position, 0.0, 1.0); }
     `;
     const fsSource = `
-      precision highp float;
+      precision mediump float;
       uniform float u_time;
       uniform vec2 u_resolution;
       uniform vec2 u_mouse;
@@ -1075,7 +1082,7 @@
         p += (p - mouse) * exp(-dist * 3.0) * 0.22;
 
         float t = u_time;
-        for (float i = 1.0; i < 5.0; i++) {
+        for (float i = 1.0; i < 4.0; i++) {
           p.x += 0.35 / i * sin(i * 2.4 * p.y + t + cos(t * 0.5 + i));
           p.y += 0.35 / i * cos(i * 2.4 * p.x + t + sin(t * 0.5 + i));
         }
@@ -1086,7 +1093,7 @@
 
         vec3 color = mix(u_col1, u_col2, m1);
         color = mix(color, u_col3, m2 * 0.65);
-        color = mix(color, u_col4, pow(m3, 3.0) * 0.45);
+        color = mix(color, u_col4, m3 * m3 * m3 * 0.45);
 
         float vignette = 1.0 - smoothstep(0.35, 1.25, length(uv - 0.5));
         color *= mix(0.68, 1.02, vignette);
@@ -1153,17 +1160,15 @@
 
     let cachedCols = getThemeColors();
     let lastColorCheck = 0;
-    let lastFrameAt = 0;
+    let cachedW = 320;
+    let cachedH = 56;
+    let isIntersecting = true;
+    const layoutEl = document.querySelector('ytmusic-app-layout');
     const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 
-    const drawOnce = (now) => {
-      const rect = card.getBoundingClientRect();
-      const onScreen = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
-      if (!onScreen) return;
-      lastFrameAt = now;
-      const rawW = Math.max(1, canvas.clientWidth);
-      const rawH = Math.max(1, canvas.clientHeight);
-      const scale = Math.min(0.6, 560 / rawW);
+    const updateSize = (rawW, rawH) => {
+      if (rawW <= 0 || rawH <= 0) return;
+      const scale = Math.min(0.35, 320 / rawW);
       const w = Math.max(1, Math.floor(rawW * scale));
       const h = Math.max(1, Math.floor(rawH * scale));
       if (canvas.width !== w || canvas.height !== h) {
@@ -1171,22 +1176,55 @@
         canvas.height = h;
         gl.viewport(0, 0, w, h);
       }
+      cachedW = w;
+      cachedH = h;
+    };
+
+    const rectInit = canvas.getBoundingClientRect();
+    updateSize(rectInit.width || 960, rectInit.height || 168);
+
+    const resizeObs = typeof ResizeObserver === 'function'
+      ? new ResizeObserver((entries) => {
+          const r = entries[0]?.contentRect;
+          if (r) updateSize(r.width, r.height);
+        })
+      : null;
+    resizeObs?.observe(canvas);
+    const interObs = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((entries) => {
+          isIntersecting = Boolean(entries[0]?.isIntersecting);
+        }, { threshold: 0.01 })
+      : null;
+    interObs?.observe(card);
+    shaderAbort.signal.addEventListener('abort', () => {
+      resizeObs?.disconnect();
+      interObs?.disconnect();
+    }, { once: true });
+
+    const drawOnce = (now) => {
       current.x += (target.x - current.x) * 0.1;
       current.y += (target.y - current.y) * 0.1;
 
-      if (now - lastColorCheck > 500) {
+      if (now - lastColorCheck > 1500) {
         lastColorCheck = now;
         cachedCols = getThemeColors();
       }
       const cols = cachedCols;
       gl.uniform1f(u.time, now * 0.001 * 0.45);
-      gl.uniform2f(u.res, w, h);
+      gl.uniform2f(u.res, cachedW, cachedH);
       gl.uniform2f(u.mouse, current.x, current.y);
       gl.uniform3fv(u.c1, cols.c1);
       gl.uniform3fv(u.c2, cols.c2);
       gl.uniform3fv(u.c3, cols.c3);
       gl.uniform3fv(u.c4, cols.c4);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+
+    const isCardVisible = () => {
+      if (document.hidden || !card.isConnected || !isIntersecting) return false;
+      const appLayout = layoutEl?.isConnected ? layoutEl : document.querySelector('ytmusic-app-layout');
+      if (appLayout?.hasAttribute('player-page-open')) return false;
+      return true;
     };
 
     const render = (now) => {
@@ -1196,8 +1234,7 @@
         return;
       }
       if (document.hidden) return;
-      // Cap liquid-wave shader at ~30fps and low internal resolution (~10x less GPU work, identical smooth look)
-      if (now - lastFrameAt >= 33) {
+      if (isCardVisible()) {
         drawOnce(now);
       }
       if (!reducedMotion) {

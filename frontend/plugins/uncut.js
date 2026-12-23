@@ -216,7 +216,7 @@
     id: 'uncut',
     name: 'Убрать цензуру треков',
     description:
-      'Подменяет аудиопоток из встроенного index.json (спасибо FckCensor).',
+      'Подменяет аудиопоток из других источников, где песня без цензуры (спасибо FckCensor).',
     defaultConfig: {
       enabled: false,
     },

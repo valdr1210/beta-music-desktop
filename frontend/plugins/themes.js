@@ -87,17 +87,35 @@
       shadowHost.style.setProperty('--ytmr-accent', hex);
     }
 
-    if (!styleEl) {
-      styleEl = document.createElement('style');
+    const root = document.head || document.documentElement;
+    if (!root) return;
+    if (!styleEl || !styleEl.isConnected) {
+      styleEl =
+        styleEl ||
+        document.getElementById('ytmr-plg-themes') ||
+        document.createElement('style');
       styleEl.id = 'ytmr-plg-themes';
-      document.head.appendChild(styleEl);
+      if (!styleEl.isConnected) root.appendChild(styleEl);
     }
 
-    styleEl.textContent = `
+    const nextCss = `
       ${
         cfg.ambientGlow
-          ? `ytmusic-app,
-             ytmusic-app-layout,
+          ? `body {
+               background-color: #0f0f12 !important;
+             }
+             ytmusic-app {
+               position: relative;
+               isolation: isolate;
+               background-color: #0a0a0d !important;
+               background-image: none !important;
+             }
+             ytmusic-app-layout {
+               position: relative;
+               z-index: 1;
+               background: transparent !important;
+               background-image: none !important;
+             }
              #content.ytmusic-app-layout,
              ytmusic-browse-response,
              ytmusic-browse-response > #background,
@@ -114,8 +132,9 @@
       ${
         cfg.blurNav
           ? `#nav-bar-background.ytmusic-app-layout {
-               background: rgba(8, 8, 10, 0.72) !important;
+               background: rgba(12, 12, 16, 0.84) !important;
                backdrop-filter: blur(20px) saturate(140%) !important;
+               -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
              }`
           : ''
       }
@@ -146,8 +165,12 @@
           : ''
       }
     `;
+    if (styleEl.textContent !== nextCss) {
+      styleEl.textContent = nextCss;
+    }
 
     if (cfg.ambientGlow) {
+      const mount = document.querySelector('ytmusic-app') || document.body;
       if (!glowEl) {
         glowEl = document.createElement('div');
         glowEl.id = 'ytmr-ambient-glow';
@@ -158,16 +181,23 @@
           zIndex: '0',
           transition: 'background 1.2s ease, opacity 0.5s ease',
         });
-        document.body.prepend(glowEl);
+      }
+      if (glowEl.parentElement !== mount) {
+        mount.prepend(glowEl);
       }
       const alpha = ((cfg.glowOpacity ?? 35) / 100) * 0.45;
-      glowEl.style.background = `radial-gradient(circle at 22% 28%, rgba(${r},${g},${b},${alpha.toFixed(
+      const nextBg = `radial-gradient(circle at 22% 28%, rgba(${r},${g},${b},${alpha.toFixed(
         3,
       )}), transparent 62%), radial-gradient(circle at 80% 78%, rgba(${r},${g},${b},${(
         alpha * 0.75
       ).toFixed(3)}), transparent 60%)`;
-      glowEl.style.opacity = '1';
-    } else if (glowEl) {
+      if (glowEl.style.background !== nextBg) {
+        glowEl.style.background = nextBg;
+      }
+      if (glowEl.style.opacity !== '1') {
+        glowEl.style.opacity = '1';
+      }
+    } else if (glowEl && glowEl.style.opacity !== '0') {
       glowEl.style.opacity = '0';
     }
   };
