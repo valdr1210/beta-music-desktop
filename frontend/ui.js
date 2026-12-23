@@ -1166,7 +1166,7 @@
         }
         return 0;
       };
-      const localVer = window.__YTMR_VERSION__ || '1.3.1';
+      const localVer = window.__YTMR_VERSION__ || '1.3.2';
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 6000);
       fetch('https://api.github.com/repos/valdr1210/beta-music-desktop/releases/latest', { signal: ctrl.signal })

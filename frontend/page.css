@@ -4,13 +4,29 @@
 }
 
 /* Transparent rounded window frame (pure Tauri + CSS, no DWM) */
-html,
-body {
+html {
   background: transparent !important;
   background-color: transparent !important;
   margin: 0 !important;
   padding: 0 !important;
   overflow: hidden !important;
+}
+
+body {
+  background: #0f0f12;
+  color-scheme: dark;
+  min-height: 100vh;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 12px;
+  clip-path: inset(0 round 12px);
+  overflow: hidden !important;
+}
+
+html.ytmr-maximized body,
+html.ytmr-maximized ytmusic-app {
+  border-radius: 0 !important;
+  clip-path: none !important;
 }
 
 ytmusic-app {
@@ -24,11 +40,6 @@ ytmusic-app {
   overflow-x: hidden !important;
   background: #0f0f12;
   clip-path: inset(0 round 12px);
-}
-
-html.ytmr-maximized ytmusic-app {
-  border-radius: 0 !important;
-  clip-path: none !important;
 }
 
 :root,

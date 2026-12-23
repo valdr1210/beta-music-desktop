@@ -45,7 +45,9 @@
       '#ffb0cd': { s: '#1a1015', l: '#21141b', c: '#2a1923', b: '#38202c', t: '#ffeaf2', tv: '#b58fa0' },
     };
     const baseTransparent = `
-      html, body { background: transparent !important; }
+      html { background: transparent !important; }
+      body { background: #0f0f12; border-radius: 12px; min-height: 100vh; }
+      html.ytmr-maximized body { border-radius: 0 !important; }
       ytmusic-app-layout,
       #content.ytmusic-app-layout,
       ytmusic-browse-response,
@@ -63,14 +65,14 @@
     let presetCss = '';
     if (preset === 'oled') {
       presetCss = `
-        ytmusic-app, #nav-bar-background.ytmusic-app-layout, #guide-wrapper.ytmusic-app,
+        body, ytmusic-app, #nav-bar-background.ytmusic-app-layout, #guide-wrapper.ytmusic-app,
         #mini-guide-background.ytmusic-app-layout, ytmusic-guide-renderer,
         ytmusic-player-bar, #player-bar-background.ytmusic-app-layout {
           background: #000000 !important; background-image: none !important;
         }`;
     } else if (preset === 'gruvbox') {
       presetCss = `
-        ytmusic-app, #nav-bar-background.ytmusic-app-layout, #guide-wrapper.ytmusic-app,
+        body, ytmusic-app, #nav-bar-background.ytmusic-app-layout, #guide-wrapper.ytmusic-app,
         #mini-guide-background.ytmusic-app-layout, ytmusic-guide-renderer,
         ytmusic-player-bar, #player-bar-background.ytmusic-app-layout {
           --ytmr-accent: ${gruvboxAccent} !important;
@@ -91,7 +93,7 @@
           --ml-on-surface: ${m.t};
           --ml-on-surface-variant: ${m.tv};
         }
-        ytmusic-app, #nav-bar-background.ytmusic-app-layout, #guide-wrapper.ytmusic-app,
+        body, ytmusic-app, #nav-bar-background.ytmusic-app-layout, #guide-wrapper.ytmusic-app,
         #mini-guide-background.ytmusic-app-layout, ytmusic-guide-renderer,
         ytmusic-player-bar, #player-bar-background.ytmusic-app-layout {
           background: ${m.s} !important; background-image: none !important; color: ${m.t} !important;

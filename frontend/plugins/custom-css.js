@@ -3,6 +3,7 @@
 
   const PRESETS = {
     none: `
+      body,
       ytmusic-app {
         background: #030303 !important;
       }
@@ -17,10 +18,10 @@
     `,
     oled: `
       /* AMOLED Чёрный */
-      html,
-      body {
+      html {
         background: transparent !important;
       }
+      body,
       ytmusic-app {
         --ytmusic-background: #000000 !important;
         background: #000000 !important;
@@ -53,10 +54,10 @@
     `,
     md3: `
       /* Material Design 3 (единые токены MaterialLauncherV2) */
-      html,
-      body {
+      html {
         background: transparent !important;
       }
+      body,
       ytmusic-app {
         --ytmusic-background: var(--ml-surface, #1D1B20) !important;
         --ytmusic-text-primary: var(--ml-on-surface, #E6E1E5) !important;
@@ -154,10 +155,10 @@
     `,
     gruvbox: `
       /* Gruvbox Dark Hard (в стиле Antigravity) */
-      html,
-      body {
+      html {
         background: transparent !important;
       }
+      body,
       ytmusic-app {
         --ytmusic-background: #1d2021 !important;
         --ytmusic-text-primary: #ebdbb2 !important;
@@ -258,10 +259,10 @@
     `,
     compact: `
       /* Компактный интерфейс */
-      html,
-      body {
+      html {
         background: transparent !important;
       }
+      body,
       ytmusic-app {
         --ytmusic-player-bar-height: 60px !important;
         background: #0f0f12 !important;

@@ -454,7 +454,11 @@
 
   function navigateToWatchTrack(videoId, fallbackLink = null) {
     if (!videoId) return;
-    window.YTMR?._markUnobtrusivePlay?.();
+    const layout = document.querySelector('ytmusic-app-layout');
+    const isPlayerOpen = layout?.getAttribute('player-ui-state') === 'PLAYER_PAGE_OPEN';
+    if (!isPlayerOpen) {
+      window.YTMR?._markUnobtrusivePlay?.();
+    }
     const app = document.querySelector('ytmusic-app') || document.querySelector('ytmusic-app-layout');
     if (app) {
       app.dispatchEvent(
@@ -508,7 +512,8 @@
   function advanceMixTrack(fromVideoId = '') {
     if (!mixState.active || mixState.queue.length === 0) return false;
     const now = Date.now();
-    if (now - mixState.lastAdvanceAt < 2500) return true;
+    const cooldown = fromVideoId ? 2500 : 400;
+    if (now - mixState.lastAdvanceAt < cooldown) return true;
     if (fromVideoId && mixState.lastAdvancedFromId === fromVideoId) return true;
     mixState.lastAdvanceAt = now;
     if (fromVideoId) mixState.lastAdvancedFromId = fromVideoId;
