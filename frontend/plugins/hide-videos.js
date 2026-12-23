@@ -5,7 +5,7 @@
   const ITEM_ATTR = 'data-ytmr-is-video';
   const SHELF_ATTR = 'data-ytmr-video-shelf';
 
-  const VIEW_RE = /\b(\d[\d\s,.]*\s*(?:тыс|млн|млрд|k|m|b)?\.?\s*(?:просмотр|views?))\b/i;
+  const VIEW_RE = /\d[\d\s,.]*\s*(?:тыс|млн|млрд|k|m|b)?\.?\s*(?:просмотр(?:ов|а|ы)?|views?)(?![\p{L}\p{N}])/iu;
   const VIDEO_TYPE_RE = /^(?:видео|клип|video|music video)(?:\s*•|$)/i;
   const VIDEO_SHELF_TITLES = [
     'музыкальные видео',

@@ -225,6 +225,7 @@
               {
                 className: 'm3-tonal-btn sm',
                 onClick: () => {
+                  clearTimeout(saveTimer);
                   ta.value = '';
                   window.YTMR.updatePluginConfig(pluginId, { [setting.key]: '' });
                 },
@@ -692,8 +693,10 @@
               h('input', {
                 type: 'color',
                 className: 'color-picker-input',
-                value: currentAccent,
-                'aria-label': 'Выбрать свой акцентный цвет',
+                value: /^#[0-9a-f]{3}$/i.test(currentAccent)
+                  ? `#${currentAccent[1]}${currentAccent[1]}${currentAccent[2]}${currentAccent[2]}${currentAccent[3]}${currentAccent[3]}`
+                  : currentAccent,
+                'aria-label': t('customColor'),
                 onInput: (e) =>
                   window.YTMR.setSystemOption(accentKey, e.target.value, {
                     skipUiUpdate: true,
@@ -1052,8 +1055,17 @@
         }
         return;
       }
-      // Broken or empty host — rebuild cleanly
+      // Broken or empty host — rebuild cleanly and reset detached refs
       existing.remove();
+      modalBackdrop = null;
+      hubEl = null;
+      hubBodyEl = null;
+      hubTitleEl = null;
+      tabButtons = {};
+      toastEl = null;
+      hudEl = null;
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      if (hudTimer) { clearTimeout(hudTimer); hudTimer = null; }
     }
 
     const host = document.createElement('div');

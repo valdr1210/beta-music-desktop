@@ -167,6 +167,16 @@
       return;
     }
 
+    // Safety: if user's YT Music locale isn't RU/EN and zero shelves match CORE_SHELF_TITLES, don't hide everything
+    const anyCoreMatches = shelves.some((shelf) => {
+      const title = getShelfTitle(shelf);
+      return CORE_SHELF_TITLES.some((k) => title === k);
+    });
+    if (!anyCoreMatches) {
+      shelves.forEach((s) => s.removeAttribute(HIDDEN_SHELF_ATTR));
+      return;
+    }
+
     const seenCore = new Set();
 
     shelves.forEach((shelf) => {

@@ -96,7 +96,12 @@
 
   function removeCard() {
     stopAnim();
-    document.getElementById(CARD_ID)?.remove();
+    const existing = document.getElementById(CARD_ID);
+    if (existing && existing._shaderAbort) {
+      existing._shaderAbort.abort();
+      existing._shaderAbort = null;
+    }
+    existing?.remove();
   }
 
   function trMix(key, fallback) {
@@ -494,6 +499,7 @@
         rememberValue(RECENT_SEEDS_KEY, s.videoId, 40);
       });
       const results = await Promise.allSettled(freshSeeds.map((s) => fetchSeedRelated(s.videoId)));
+      if (!mixState.active) return;
       const buckets = results
         .filter((r) => r.status === 'fulfilled' && r.value.length > 0)
         .map((r) => r.value);
@@ -1199,6 +1205,11 @@
     shaderAbort.signal.addEventListener('abort', () => {
       resizeObs?.disconnect();
       interObs?.disconnect();
+      try {
+        gl.deleteBuffer(buf);
+        gl.deleteProgram(program);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch (_) {}
     }, { once: true });
 
     const drawOnce = (now) => {
@@ -1308,7 +1319,7 @@
       syncCardText(existing);
       syncCardPlayIcon(existing);
       syncCardMargins(existing);
-      if (rafId == null && existing._canvas) {
+      if (rafId == null && !document.hidden && existing._canvas && !existing._shaderAbort) {
         startShader(existing, existing._canvas);
       }
       return;
@@ -1360,6 +1371,13 @@
           existingCard._shaderAbort.abort();
           existingCard._shaderAbort = null;
         }
+        document.querySelectorAll('[data-ytmr-mix-hidden="1"]').forEach((el) => {
+          el.style.display = '';
+          delete el.dataset.ytmrMixHidden;
+        });
+        document.querySelectorAll('[data-ytmr-hide-user]').forEach((el) => {
+          el.removeAttribute('data-ytmr-hide-user');
+        });
         removeCard();
       },
     };

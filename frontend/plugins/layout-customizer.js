@@ -198,7 +198,7 @@
   };
 
   const findEditableTarget = (target) => {
-    if (!target || target.closest('#ytmr-host') || target.closest('#ytmr-layout-edit-bar')) {
+    if (!(target instanceof Element) || target.closest('#ytmr-host') || target.closest('#ytmr-layout-edit-bar')) {
       return null;
     }
     return target.closest(EDITABLE_SELECTORS.join(','));

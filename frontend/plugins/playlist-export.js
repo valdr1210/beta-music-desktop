@@ -111,11 +111,13 @@
       return rows.join('\n');
     }
     if (format === 'm3u') {
+      const stripNl = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
       const lines = ['#EXTM3U'];
       tracks.forEach((t) => {
-        const label = t.artist ? `${t.artist} - ${t.title}` : t.title;
+        const label = stripNl(t.artist ? `${t.artist} - ${t.title}` : t.title);
+        const url = stripNl(t.url);
         lines.push(`#EXTINF:-1,${label}`);
-        lines.push(t.url || label);
+        lines.push(url || label);
       });
       return lines.join('\n');
     }

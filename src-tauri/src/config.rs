@@ -13,8 +13,8 @@ pub fn default_config() -> Value {
         "window": {
             "width": 1240,
             "height": 780,
-            "x": -1,
-            "y": -1,
+            "x": null,
+            "y": null,
             "maximized": false
         },
         "system": {
@@ -215,6 +215,9 @@ impl ConfigState {
     }
 
     pub fn replace_merged(&self, patch: Value) -> Value {
+        if !patch.is_object() {
+            return self.get_sanitized();
+        }
         let patch_size = serde_json::to_string(&patch)
             .map(|s| s.len())
             .unwrap_or(usize::MAX);

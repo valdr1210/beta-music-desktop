@@ -419,7 +419,8 @@
       if (lineEls[activeIdx]) {
         lineEls[activeIdx].classList.add('active');
         const tab = findLyricsTab();
-        if (tab && tab.getAttribute('aria-hidden') !== 'true') {
+        const layoutOpen = document.querySelector('ytmusic-app-layout')?.getAttribute('player-ui-state') === 'PLAYER_PAGE_OPEN';
+        if (tab && layoutOpen && tab.getAttribute('aria-hidden') !== 'true') {
           const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
           lineEls[activeIdx].scrollIntoView({
             behavior: reduced ? 'auto' : 'smooth',

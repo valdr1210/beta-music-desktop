@@ -351,7 +351,15 @@ fn handle_client(mut stream: TcpStream, app: &AppHandle) {
 
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
     loop {
+        let Some(time_left) = deadline.checked_duration_since(std::time::Instant::now()) else {
+            return;
+        };
+        if time_left.is_zero() {
+            return;
+        }
+        let _ = stream.set_read_timeout(Some(time_left));
         let remaining = MAX_HEADER_BYTES.saturating_sub(buf.len());
         if remaining == 0 {
             write_json(

@@ -5,10 +5,6 @@ mod tray;
 
 use config::ConfigState;
 use serde_json::json;
-use std::sync::{
-    atomic::{AtomicU64, Ordering},
-    Arc,
-};
 use std::time::Duration;
 use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
@@ -176,7 +172,12 @@ pub fn run() {
             }
             builder = builder.additional_browser_args(&browser_args.join(" "));
 
-            if pos_x.is_finite() && pos_y.is_finite() && pos_x > -32000.0 && pos_y > -32000.0 {
+            if pos_x.is_finite()
+                && pos_y.is_finite()
+                && pos_x > -32000.0
+                && pos_y > -32000.0
+                && !(pos_x == -1.0 && pos_y == -1.0)
+            {
                 builder = builder.position(pos_x, pos_y);
             } else {
                 builder = builder.center();
@@ -199,10 +200,14 @@ pub fn run() {
                 })
                 .on_new_window(move |url, _features| {
                     let host = url.host_str().unwrap_or("");
-                    if host == "accounts.google.com"
-                        || host == "myaccount.google.com"
-                        || host == "consent.youtube.com"
-                        || host == "music.youtube.com"
+                    if url.scheme() == "https"
+                        && matches!(
+                            host,
+                            "accounts.google.com"
+                                | "myaccount.google.com"
+                                | "consent.youtube.com"
+                                | "music.youtube.com"
+                        )
                     {
                         tauri::webview::NewWindowResponse::Allow
                     } else {
@@ -235,21 +240,21 @@ pub fn run() {
 
             let win_clone = win.clone();
             let app_handle = handle.clone();
-            let bounds_gen = Arc::new(AtomicU64::new(0));
+            let (flush_tx, flush_rx) = std::sync::mpsc::channel::<()>();
+            let app_flusher = handle.clone();
+            let _ = std::thread::Builder::new()
+                .name("ytmr-bounds-flush".to_string())
+                .spawn(move || {
+                    while flush_rx.recv().is_ok() {
+                        // Coalesce burst resize/move events into a single disk write
+                        while flush_rx.recv_timeout(Duration::from_millis(400)).is_ok() {}
+                        app_flusher.state::<ConfigState>().flush_disk();
+                    }
+                });
             win.on_window_event(move |event| {
                 let state = app_handle.state::<ConfigState>();
-                let schedule_flush = |app_ref: &tauri::AppHandle, gen_ref: &Arc<AtomicU64>| {
-                    let next = gen_ref.fetch_add(1, Ordering::SeqCst) + 1;
-                    let app_bg = app_ref.clone();
-                    let gen_bg = Arc::clone(gen_ref);
-                    let _ = std::thread::Builder::new()
-                        .name("ytmr-bounds-flush".to_string())
-                        .spawn(move || {
-                            std::thread::sleep(Duration::from_millis(400));
-                            if gen_bg.load(Ordering::SeqCst) == next {
-                                app_bg.state::<ConfigState>().flush_disk();
-                            }
-                        });
+                let schedule_flush = || {
+                    let _ = flush_tx.send(());
                 };
                 match event {
                     WindowEvent::Resized(PhysicalSize { width, height }) => {
@@ -270,7 +275,7 @@ pub fn run() {
                                     }
                                 }
                             }
-                            schedule_flush(&app_handle, &bounds_gen);
+                            schedule_flush();
                         }
                     }
                     WindowEvent::Moved(PhysicalPosition { x, y }) => {
@@ -283,7 +288,7 @@ pub fn run() {
                                 if lx > -32000 && ly > -32000 {
                                     state.set_path_memory("window.x", json!(lx));
                                     state.set_path_memory("window.y", json!(ly));
-                                    schedule_flush(&app_handle, &bounds_gen);
+                                    schedule_flush();
                                 }
                             }
                         }

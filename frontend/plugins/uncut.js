@@ -54,6 +54,10 @@
         video.muted = savedVideoMuted;
       }
     }
+    if (window.__ytmrUncutAbort) {
+      try { window.__ytmrUncutAbort.abort(); } catch (_) {}
+      window.__ytmrUncutAbort = null;
+    }
     activeKey = '';
   };
 
@@ -161,9 +165,15 @@
     activeKey = key;
 
     const MAX_AUDIO_BYTES = 35 * 1024 * 1024;
+    if (window.__ytmrUncutAbort) {
+      try { window.__ytmrUncutAbort.abort(); } catch (_) {}
+    }
+    const abortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+    window.__ytmrUncutAbort = abortCtrl;
     fetch(parsedUrl.toString(), {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      ...(abortCtrl ? { signal: abortCtrl.signal } : {}),
     })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -173,7 +183,31 @@
         }
         const cl = Number(res.headers.get('content-length') || 0);
         if (cl > MAX_AUDIO_BYTES) throw new Error('file too large');
-        const buf = await res.arrayBuffer();
+        let buf;
+        if (res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader();
+          const chunks = [];
+          let total = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > MAX_AUDIO_BYTES) {
+              try { abortCtrl?.abort(); } catch (_) {}
+              throw new Error('file too large');
+            }
+            chunks.push(value);
+          }
+          const merged = new Uint8Array(total);
+          let offset = 0;
+          for (const c of chunks) {
+            merged.set(c, offset);
+            offset += c.byteLength;
+          }
+          buf = merged.buffer;
+        } else {
+          buf = await res.arrayBuffer();
+        }
         return { buf, mime: ct.startsWith('audio/') ? ct : 'audio/mpeg' };
       })
       .then(({ buf, mime }) => {
@@ -202,6 +236,7 @@
         audio.volume = v ? Math.max(0, Math.min(1, Number(v.volume) || 0)) : 1;
         if (!v || !v.paused) {
           audio.play().catch(() => {
+            if (myToken !== loadToken) return;
             stopAlt(true);
           });
         }

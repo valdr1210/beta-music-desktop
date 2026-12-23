@@ -76,8 +76,16 @@
   };
 
   const applyVisuals = (cfg) => {
-    const rawAccent = String(window.YTMR.config.system?.accentColor || '').trim();
-    const baseHex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(rawAccent) ? rawAccent : '#eaddff';
+    const nd = window.YTMR.config.plugins?.newDesign;
+    const isGruvbox = Boolean(nd?.enabled && nd?.preset === 'gruvbox');
+    const rawAccent = String(
+      isGruvbox
+        ? (window.YTMR.config.system?.gruvboxAccent || '#fabd2f')
+        : (window.YTMR.config.system?.accentColor || ''),
+    ).trim();
+    const baseHex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(rawAccent)
+      ? rawAccent
+      : (isGruvbox ? '#fabd2f' : '#eaddff');
     const { r, g, b } = cfg.dynamicAccent ? currentColor : parseHexRgb(baseHex);
     const hex = cfg.dynamicAccent ? `rgb(${r}, ${g}, ${b})` : baseHex;
     document.documentElement.style.setProperty('--ytmr-accent', hex);

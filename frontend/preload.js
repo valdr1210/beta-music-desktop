@@ -229,7 +229,10 @@
 
   const origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.send = function (body) {
-    if (this.__ytmrBlocked) return;
+    if (this.__ytmrBlocked) {
+      try { this.abort(); } catch (_) {}
+      return;
+    }
     return origSend.call(this, body);
   };
 

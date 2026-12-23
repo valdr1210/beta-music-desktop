@@ -181,7 +181,27 @@ fn show_tray_menu_at(app: &AppHandle, win: &tauri::WebviewWindow, click_pos: Phy
     let state = get_tray_state_json(app);
     let _ = app.emit_to("tray-menu", "ytmr:tray-state", state);
 
-    let scale = win.scale_factor().unwrap_or(1.0);
+    let target_monitor = win
+        .available_monitors()
+        .ok()
+        .and_then(|list| {
+            let cx = click_pos.x as i32;
+            let cy = click_pos.y as i32;
+            list.into_iter().find(|m| {
+                let mp = m.position();
+                let ms = m.size();
+                cx >= mp.x
+                    && cx < mp.x + ms.width as i32
+                    && cy >= mp.y
+                    && cy < mp.y + ms.height as i32
+            })
+        })
+        .or_else(|| win.current_monitor().ok().flatten());
+
+    let scale = target_monitor
+        .as_ref()
+        .map(|m| m.scale_factor())
+        .unwrap_or_else(|| win.scale_factor().unwrap_or(1.0));
     let win_w = (MENU_W * scale) as i32;
     let win_h = (MENU_H * scale) as i32;
     let margin = (8.0 * scale) as i32;
@@ -189,7 +209,7 @@ fn show_tray_menu_at(app: &AppHandle, win: &tauri::WebviewWindow, click_pos: Phy
     let mut x = click_pos.x as i32 - win_w / 2;
     let mut y = click_pos.y as i32 - win_h - margin;
 
-    if let Ok(Some(monitor)) = win.current_monitor() {
+    if let Some(monitor) = target_monitor {
         let mp = monitor.position();
         let ms = monitor.size();
         let min_x = mp.x + margin;
@@ -259,7 +279,10 @@ pub fn handle_tray_action(app: &AppHandle, action: &str) {
             }
         }
         "hide" => hide_menu(),
-        "quit" => app.exit(0),
+        "quit" => {
+            app.state::<ConfigState>().flush_disk();
+            app.exit(0);
+        }
         _ => {}
     }
 }
@@ -333,30 +356,37 @@ pub fn update_tray_track(app: &AppHandle, title: &str, artist: &str, paused: boo
 }
 
 pub fn set_tray_paused(app: &AppHandle, paused: bool) {
+    let Some(tray) = app.tray_by_id("main-tray") else {
+        return;
+    };
     if let Some(state) = app.try_state::<TrayTrackState>() {
-        if let Ok(mut guard) = state.inner.lock() {
+        if let Ok(guard) = state.inner.lock() {
             if guard.last_paused == Some(paused) {
                 return;
             }
-            guard.last_paused = Some(paused);
         }
     }
-    if let Some(tray) = app.tray_by_id("main-tray") {
-        let icon = if paused {
-            static PAUSED_ICON: std::sync::OnceLock<Option<Image<'static>>> = std::sync::OnceLock::new();
-            PAUSED_ICON.get_or_init(|| Image::from_bytes(TRAY_PAUSED_ICON_BYTES).ok())
-        } else {
-            static PLAY_ICON: std::sync::OnceLock<Option<Image<'static>>> = std::sync::OnceLock::new();
-            PLAY_ICON.get_or_init(|| Image::from_bytes(TRAY_ICON_BYTES).ok())
-        };
-        if let Some(img) = icon.as_ref() {
-            let _ = tray.set_icon(Some(img.clone()));
+    let icon = if paused {
+        static PAUSED_ICON: std::sync::OnceLock<Option<Image<'static>>> = std::sync::OnceLock::new();
+        PAUSED_ICON.get_or_init(|| Image::from_bytes(TRAY_PAUSED_ICON_BYTES).ok())
+    } else {
+        static PLAY_ICON: std::sync::OnceLock<Option<Image<'static>>> = std::sync::OnceLock::new();
+        PLAY_ICON.get_or_init(|| Image::from_bytes(TRAY_ICON_BYTES).ok())
+    };
+    if let Some(img) = icon.as_ref() {
+        if tray.set_icon(Some(img.clone())).is_ok() {
+            if let Some(state) = app.try_state::<TrayTrackState>() {
+                if let Ok(mut guard) = state.inner.lock() {
+                    guard.last_paused = Some(paused);
+                }
+            }
         }
     }
 }
 
 pub fn set_tray_tooltip(app: &AppHandle, text: &str) {
     if let Some(tray) = app.tray_by_id("main-tray") {
-        let _ = tray.set_tooltip(Some(text));
+        let truncated: String = text.chars().take(127).collect();
+        let _ = tray.set_tooltip(Some(&truncated));
     }
 }

@@ -106,6 +106,7 @@ pub fn ytmr_window_action(app: AppHandle, action: String) -> Value {
             Value::Null
         }
         "restart" => {
+            app.state::<ConfigState>().flush_disk();
             app.restart();
         }
         "devtools" => {

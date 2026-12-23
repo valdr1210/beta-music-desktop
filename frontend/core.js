@@ -145,8 +145,12 @@
     },
 
     applyAccentColor() {
-      const hex = this.config.system?.accentColor || '#EADDFF';
-      const gruvboxHex = this.config.system?.gruvboxAccent || '#fabd2f';
+      const safeHex = (v, fb) =>
+        typeof v === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim())
+          ? v.trim()
+          : fb;
+      const hex = safeHex(this.config.system?.accentColor, '#EADDFF');
+      const gruvboxHex = safeHex(this.config.system?.gruvboxAccent, '#fabd2f');
       const palettes = {
         '#eaddff': {
           surface: '#1D1B20',
@@ -265,14 +269,17 @@
       if (!opts.skipUiUpdate) {
         uiListeners.forEach((fn) => fn());
       }
+      const reqSeq = (this._sysOptSeq = (this._sysOptSeq || 0) + 1);
       const updated = await invoke('ytmr_set_system_option', { key, value });
-      if (updated) {
+      if (updated && reqSeq === this._sysOptSeq) {
         window.__YTMR_CONFIG__ = updated;
         if (
           !opts.skipUiUpdate &&
           (key === 'localApiEnabled' || key === 'regenerateApiToken' || key === 'proxy')
         ) {
-          uiListeners.forEach((fn) => fn());
+          uiListeners.forEach((fn) => {
+            try { fn(); } catch (e) { console.error('[YTMR] uiListener error:', e); }
+          });
         }
       }
     },
@@ -310,7 +317,7 @@
       switch (cmd) {
         case 'toggle-play':
           if (video) {
-            if (video.paused) video.play();
+            if (video.paused) video.play().catch(() => {});
             else video.pause();
           } else {
             document.querySelector('#play-pause-button')?.click();
@@ -406,6 +413,14 @@
       }
       if (hookedVideo !== video) {
         try {
+          if (audioSource) {
+            try { audioSource.disconnect(); } catch (_) {}
+            audioSource = null;
+          }
+          if (audioAnalyser) {
+            try { audioAnalyser.disconnect(); } catch (_) {}
+            audioAnalyser = null;
+          }
           audioSource = audioCtx.createMediaElementSource(video);
           audioAnalyser = audioCtx.createAnalyser();
           audioAnalyser.fftSize = 256;
@@ -414,6 +429,7 @@
           audioAnalyser.connect(audioCtx.destination);
           hookedVideo = video;
         } catch (err) {
+          hookedVideo = video;
           console.warn('[YTMR] AudioContext hook notice:', err);
         }
       }
@@ -501,9 +517,11 @@
       const resumeEnabled = this.config.system?.resumeLastTrack ?? true;
       const lastPlayback = this.config.playback;
       const hasUrlVideo = new URLSearchParams(location.search).get('v');
+      const isHomeRoute = location.pathname === '/' || location.pathname === '';
       if (
         resumeEnabled &&
         lastPlayback?.videoId &&
+        isHomeRoute &&
         !hasUrlVideo &&
         !sessionStorage.getItem('ytmr_resumed')
       ) {
