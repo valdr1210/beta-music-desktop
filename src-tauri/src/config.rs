@@ -22,10 +22,11 @@ pub fn default_config() -> Value {
             "tray": false,
             "trayClickPlayPause": false,
             "startAtLogin": false,
-            "resumeLastTrack": true,
+            "resumeLastTrack": false,
             "accentColor": "#eaddff",
             "gruvboxAccent": "#fabd2f",
-            "proxy": "system"
+            "proxy": "system",
+            "localApiEnabled": true
         },
         "playback": {
             "videoId": "",
@@ -67,7 +68,7 @@ pub fn default_config() -> Value {
                 "enabled": true
             },
             "preciseVolume": {
-                "enabled": true,
+                "enabled": false,
                 "step": 2
             },
             "syncedLyrics": {
@@ -75,6 +76,15 @@ pub fn default_config() -> Value {
                 "provider": "auto",
                 "fontSize": 18,
                 "showTimeCodes": false
+            },
+            "playlistExport": {
+                "enabled": true
+            },
+            "hideVideos": {
+                "enabled": true
+            },
+            "uncut": {
+                "enabled": true
             },
             "visualizer": {
                 "enabled": false,

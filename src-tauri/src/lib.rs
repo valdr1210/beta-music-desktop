@@ -20,6 +20,8 @@ const APP_JS: &str = concat!(
     "\n;\n",
     include_str!("../../frontend/ui.js"),
     "\n;\n",
+    include_str!("../../frontend/miniplayer.js"),
+    "\n;\n",
     include_str!("../../frontend/plugins/adblocker.js"),
     "\n;\n",
     include_str!("../../frontend/plugins/sponsorblock.js"),
