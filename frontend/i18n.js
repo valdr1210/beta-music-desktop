@@ -399,6 +399,7 @@
     'Обновить': 'Regenerate',
     'Убрать цензуру треков': 'Uncut tracks',
     'Подменяет аудиопоток из других источников, где песня без цензуры (спасибо FckCensor).': 'Replaces audio with uncensored versions from other sources (thanks FckCensor).',
+    'Нашли трек с цензурой?': 'Found a censored track?',
     'Путь к index.json': 'Path to index.json',
     'Загрузить': 'Load',
   };

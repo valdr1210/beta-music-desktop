@@ -301,6 +301,21 @@
           { className: 'list-text' },
           h('div', { className: 'list-title' }, tr(plg.name)),
           h('div', { className: 'list-desc' }, tr(plg.description)),
+          plg.footerLink && plg.footerLink.url
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'm3-inline-link',
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    window.YTMR.invoke('ytmr_open_external', { url: plg.footerLink.url }).catch(() => {});
+                  },
+                },
+                h('span', {}, tr(plg.footerLink.label)),
+                svgIcon('M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z', 13),
+              )
+            : null,
         ),
         h(
           'div',
@@ -1178,7 +1193,7 @@
         }
         return 0;
       };
-      const localVer = window.__YTMR_VERSION__ || '1.4.1';
+      const localVer = window.__YTMR_VERSION__ || '1.4.2';
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 6000);
       fetch('https://api.github.com/repos/valdr1210/beta-music-desktop/releases/latest', { signal: ctrl.signal })

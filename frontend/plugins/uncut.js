@@ -437,6 +437,10 @@
     defaultConfig: {
       enabled: false,
     },
+    footerLink: {
+      label: 'Нашли трек с цензурой?',
+      url: 'https://valdr1210.github.io/beta-bd/',
+    },
     start() {
       pluginActive = true;
       window.__ytmrUncutActive = () => Boolean(pluginActive && activeKey && altReady);
