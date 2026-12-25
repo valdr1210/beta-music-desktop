@@ -1,6 +1,6 @@
 [package]
 name = "beta-music"
-version = "1.4.0"
+version = "1.4.1"
 description = "YouTube Music desktop client with themes, synced lyrics, SponsorBlock, and multi-seed mixes"
 authors = ["mmsalww"]
 license = "MIT"

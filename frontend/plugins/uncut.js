@@ -1,15 +1,18 @@
 (function () {
   if (!window.YTMR) return;
 
+  const INDEX_URL = 'https://raw.githubusercontent.com/valdr1210/beta-bd/refs/heads/main/index.json';
   const BETA_BD_URL = 'https://raw.githubusercontent.com/valdr1210/beta-bd/refs/heads/main/BetaBD.json';
   const ALLOWED_HOSTS = new Set(['raw.githubusercontent.com']);
-  const MAX_INDEX_BYTES = 4 * 1024 * 1024;
+  const MAX_INDEX_BYTES = 8 * 1024 * 1024;
   const MAX_AUDIO_BYTES = 35 * 1024 * 1024;
-  const INDEX_TIMEOUT_MS = 8000;
+  const INDEX_TIMEOUT_MS = 10000;
   const AUDIO_TIMEOUT_MS = 25000;
 
   let pluginActive = false;
   let indexEntries = Object.create(null);
+  let sortedEntries = Object.create(null);
+  let titleEntries = Object.create(null);
   let indexCount = 0;
   let activeKey = '';
   let activeBlobUrl = '';
@@ -54,6 +57,33 @@
       .replace(/(?:^|\s)(?:и|and|with|x|feat|ft)(?=\s|$)/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+
+  const makeSortedArtistKey = (artist, title) => {
+    const t = normalizeText(title);
+    const tokens = normalizeArtistCollab(artist)
+      .split(' ')
+      .filter(Boolean)
+      .sort();
+    return tokens.length && t ? `${tokens.join(' ')}|${t}` : '';
+  };
+
+  const rebuildLookups = () => {
+    sortedEntries = Object.create(null);
+    titleEntries = Object.create(null);
+    for (const k of Object.keys(indexEntries)) {
+      const entry = indexEntries[k];
+      const sep = k.indexOf('|');
+      if (sep < 0) continue;
+      const a = k.slice(0, sep);
+      const t = k.slice(sep + 1);
+      const sk = makeSortedArtistKey(a, t);
+      if (sk && !sortedEntries[sk]) sortedEntries[sk] = entry;
+      if (t) {
+        if (!titleEntries[t]) titleEntries[t] = [];
+        titleEntries[t].push({ artist: a, entry });
+      }
+    }
+  };
 
   const ensureAudio = () => {
     if (!altAudio) {
@@ -228,31 +258,54 @@
     return out;
   };
 
+  const fetchRemoteJson = async (url, ctrl) => {
+    const r = await fetchWithTimeout(url, INDEX_TIMEOUT_MS, ctrl);
+    if (!pluginActive || !r.ok) return null;
+    const cl = Number(r.headers.get('content-length') || 0);
+    if (cl > MAX_INDEX_BYTES) return null;
+    const text = await r.text();
+    if (!pluginActive || text.length > MAX_INDEX_BYTES) return null;
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  };
+
   const loadIndex = async () => {
+    // 1. Optional local override next to the executable
     try {
       const res = await window.YTMR.invoke('ytmr_read_local_index');
       if (!pluginActive) return;
       if (res?.ok && res.entries && typeof res.entries === 'object') {
-        indexEntries = mergeNonRemovedEntries(Object.create(null), res.entries);
+        indexEntries = mergeNonRemovedEntries(indexEntries, res.entries);
         indexCount = Object.keys(indexEntries).length;
+        rebuildLookups();
         onTrackChange(window.YTMR.track);
       }
     } catch (_) {}
 
     if (!pluginActive) return;
+    // 2. Fetch both index.json and BetaBD.json straight from GitHub (always up to date, zero bloat in exe)
     const ctrl = new AbortController();
     indexAbort = ctrl;
     try {
-      const r = await fetchWithTimeout(BETA_BD_URL, INDEX_TIMEOUT_MS, ctrl);
-      if (!pluginActive || !r.ok) return;
-      const cl = Number(r.headers.get('content-length') || 0);
-      if (cl > MAX_INDEX_BYTES) return;
-      const text = await r.text();
-      if (!pluginActive || text.length > MAX_INDEX_BYTES) return;
-      const beta = JSON.parse(text);
-      if (beta && typeof beta === 'object' && !Array.isArray(beta)) {
-        indexEntries = mergeNonRemovedEntries(indexEntries, beta);
+      const [mainRes, betaRes] = await Promise.allSettled([
+        fetchRemoteJson(INDEX_URL, ctrl),
+        fetchRemoteJson(BETA_BD_URL, ctrl),
+      ]);
+      if (!pluginActive) return;
+      let merged = indexEntries;
+      let changed = false;
+      if (mainRes.status === 'fulfilled' && mainRes.value) {
+        merged = mergeNonRemovedEntries(merged, mainRes.value);
+        changed = true;
+      }
+      if (betaRes.status === 'fulfilled' && betaRes.value) {
+        merged = mergeNonRemovedEntries(merged, betaRes.value);
+        changed = true;
+      }
+      if (changed) {
+        indexEntries = merged;
         indexCount = Object.keys(indexEntries).length;
+        rebuildLookups();
         onTrackChange(window.YTMR.track);
       }
     } catch (_) {} finally {
@@ -276,11 +329,28 @@
       }
     }
     if (!entry && track.artist && tNorm) {
+      const sortedKey = makeSortedArtistKey(track.artist, track.title);
+      if (sortedKey) {
+        entry = sortedEntries[sortedKey];
+      }
+    }
+    if (!entry && track.artist && tNorm) {
       const firstArtist = normalizeText(
         track.artist.split(/,|&|\s+и\s+|\s+x\s+|\bfeat\b|\bft\b/i)[0],
       );
       if (firstArtist) {
         entry = indexEntries[`${firstArtist}|${tNorm}`];
+      }
+    }
+    if (!entry && track.artist && tNorm) {
+      const cands = titleEntries[tNorm];
+      if (cands && cands.length) {
+        const qTokens = new Set(normalizeArtistCollab(track.artist).split(' ').filter(Boolean));
+        const hit = cands.find((c) => {
+          const eTokens = normalizeArtistCollab(c.artist).split(' ').filter(Boolean);
+          return eTokens.length > 0 && eTokens.every((tok) => qTokens.has(tok));
+        });
+        if (hit) entry = hit.entry;
       }
     }
     if (!entry || !entry.url || entry.removed === true) {

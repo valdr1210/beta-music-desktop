@@ -154,8 +154,6 @@ pub fn ytmr_api_update_state(state: State<'_, crate::local_api::LocalApiState>, 
     state.update(snapshot);
 }
 
-const EMBEDDED_INDEX_JSON: &str = include_str!("../index.json");
-
 #[tauri::command]
 pub fn ytmr_read_local_index() -> Value {
     const MAX_INDEX_BYTES: u64 = 20 * 1024 * 1024;
@@ -175,10 +173,7 @@ pub fn ytmr_read_local_index() -> Value {
             }
         }
     }
-    match serde_json::from_str::<Value>(EMBEDDED_INDEX_JSON) {
-        Ok(v) if v.is_object() => json!({ "ok": true, "source": "embedded", "entries": v }),
-        _ => json!({ "error": "invalid embedded index.json", "entries": {} }),
-    }
+    json!({ "ok": false, "source": "none", "entries": {} })
 }
 
 #[tauri::command]

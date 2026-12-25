@@ -24,6 +24,10 @@
   let fetchToken = 0;
   let attachTimer = null;
   let lastProvider = '';
+  let forcedPanelOpen = false;
+  let boundPaperTabs = null;
+
+  const LYRICS_TAB_RE = /(?:текст|lyrics)/i;
 
   const ensureStyles = () => {
     if (styleEl) return;
@@ -44,6 +48,16 @@
         flex-direction: column;
         gap: 16px;
         font-family: 'Segoe UI Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
+      }
+
+      #ytmr-lyrics-box.ytmr-forced-panel {
+        padding: 12px 16px 64px;
+        overflow-y: auto;
+        height: 100%;
+      }
+
+      .ytmr-forced-hidden {
+        display: none !important;
       }
 
       #ytmr-lyrics-box.hidden {
@@ -171,6 +185,129 @@
   const findLyricsTab = () =>
     document.querySelector('ytmusic-player-page ytmusic-tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]');
 
+  const findLyricsPaperTab = () => {
+    const tabs = document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab');
+    for (const t of tabs) {
+      if (LYRICS_TAB_RE.test((t.textContent || '').trim())) return t;
+    }
+    return null;
+  };
+
+  const getSidePanelContainer = () =>
+    document.querySelector('ytmusic-player-page #tab-renderer') ||
+    document.querySelector('ytmusic-player-page .side-panel');
+
+  const ensureHost = () => {
+    if (!hostEl) {
+      barEl = h('div', { className: 'ytmr-lyrics-bar' });
+      listEl = h('div', { className: 'ytmr-lyrics-lines' });
+      hostEl = h('div', { id: 'ytmr-lyrics-box' }, barEl, listEl);
+    }
+  };
+
+  const closeForcedPanel = () => {
+    if (!forcedPanelOpen) return;
+    forcedPanelOpen = false;
+    const container = getSidePanelContainer();
+    if (container) {
+      container.querySelectorAll('.ytmr-forced-hidden').forEach((el) => {
+        el.classList.remove('ytmr-forced-hidden');
+      });
+    }
+    if (hostEl) {
+      hostEl.classList.remove('ytmr-forced-panel');
+      if (!findLyricsTab()) hostEl.style.display = 'none';
+    }
+    const pTab = findLyricsPaperTab();
+    if (pTab) pTab.classList.remove('iron-selected');
+  };
+
+  const openForcedPanel = () => {
+    if (!lines.length) return;
+    const container = getSidePanelContainer();
+    if (!container) return;
+    ensureHost();
+    forcedPanelOpen = true;
+    Array.from(container.children).forEach((child) => {
+      if (child !== hostEl && child.tagName?.toLowerCase() !== 'style') {
+        child.classList.add('ytmr-forced-hidden');
+      }
+    });
+    if (hostEl.parentElement !== container) {
+      container.prepend(hostEl);
+    }
+    hostEl.classList.add('ytmr-forced-panel');
+    hostEl.style.display = '';
+    listEl.style.display = 'flex';
+    renderBar();
+    renderLines();
+
+    const tabs = document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab');
+    tabs.forEach((t) => t.classList.toggle('iron-selected', LYRICS_TAB_RE.test((t.textContent || '').trim())));
+  };
+
+  const bindPaperTabClicks = () => {
+    const tabBar = document.querySelector('ytmusic-player-page tp-yt-paper-tabs');
+    if (!tabBar || tabBar === boundPaperTabs) return;
+    boundPaperTabs = tabBar;
+    tabBar.addEventListener('click', (e) => {
+      const clicked = e.target?.closest?.('tp-yt-paper-tab');
+      if (!clicked) return;
+      const isLyricsBtn = LYRICS_TAB_RE.test((clicked.textContent || '').trim());
+      if (isLyricsBtn) {
+        if (clicked.getAttribute('data-ytmr-forced') === '1' && lines.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          openForcedPanel();
+        }
+      } else if (forcedPanelOpen) {
+        closeForcedPanel();
+      }
+    }, true);
+  };
+
+  let syncingTab = false;
+  let tabObsTimer = 0;
+
+  const syncLyricsTabAvailability = () => {
+    if (syncingTab) return;
+    syncingTab = true;
+    try {
+      bindPaperTabClicks();
+      const pTab = findLyricsPaperTab();
+      if (!pTab) return;
+
+      const hasExternal = lines.length > 0;
+      const wasForced = pTab.getAttribute('data-ytmr-forced') === '1';
+      const isNativelyDisabled =
+        pTab.hasAttribute('disabled') ||
+        pTab.getAttribute('aria-disabled') === 'true' ||
+        Boolean(pTab.disabled);
+
+      if (hasExternal && (isNativelyDisabled || wasForced)) {
+        if (!wasForced) pTab.setAttribute('data-ytmr-forced', '1');
+        if (pTab.hasAttribute('disabled')) pTab.removeAttribute('disabled');
+        if (pTab.getAttribute('aria-disabled') !== 'false') pTab.setAttribute('aria-disabled', 'false');
+        if (pTab.getAttribute('tabindex') !== '0') pTab.setAttribute('tabindex', '0');
+        try { if (pTab.disabled) pTab.disabled = false; } catch (_) {}
+        if (pTab.style.pointerEvents !== 'auto') pTab.style.pointerEvents = 'auto';
+        if (pTab.style.opacity !== '1') pTab.style.opacity = '1';
+        if (pTab.style.cursor !== 'pointer') pTab.style.cursor = 'pointer';
+      } else if (!hasExternal && wasForced) {
+        closeForcedPanel();
+        pTab.removeAttribute('data-ytmr-forced');
+        if (!pTab.hasAttribute('disabled')) pTab.setAttribute('disabled', '');
+        if (pTab.getAttribute('aria-disabled') !== 'true') pTab.setAttribute('aria-disabled', 'true');
+        try { if (!pTab.disabled) pTab.disabled = true; } catch (_) {}
+        pTab.style.pointerEvents = '';
+        pTab.style.opacity = '';
+        pTab.style.cursor = '';
+      }
+    } finally {
+      syncingTab = false;
+    }
+  };
+
   const renderBar = () => {
     if (!barEl) return;
     barEl.textContent = '';
@@ -246,24 +383,27 @@
   };
 
   const mountIntoTab = () => {
+    syncLyricsTabAvailability();
     const tab = findLyricsTab();
     if (!tab) {
       document.querySelectorAll('ytmusic-player-page ytmusic-tab-renderer.ytmr-lyrics-active').forEach((el) => {
         el.classList.remove('ytmr-lyrics-active');
       });
-      if (hostEl) hostEl.style.display = 'none';
+      if (forcedPanelOpen && lines.length > 0) {
+        openForcedPanel();
+      } else {
+        closeForcedPanel();
+        if (hostEl) hostEl.style.display = 'none';
+      }
       return;
     }
 
+    closeForcedPanel();
     const cfg = window.YTMR.getPluginConfig('syncedLyrics');
     const provider = cfg.provider || 'auto';
 
-    if (!hostEl) {
-      barEl = h('div', { className: 'ytmr-lyrics-bar' });
-      listEl = h('div', { className: 'ytmr-lyrics-lines' });
-      hostEl = h('div', { id: 'ytmr-lyrics-box' }, barEl, listEl);
-    }
-
+    ensureHost();
+    hostEl.classList.remove('ytmr-forced-panel');
     hostEl.style.display = '';
     if (hostEl.parentElement !== tab) {
       tab.prepend(hostEl);
@@ -420,7 +560,7 @@
         lineEls[activeIdx].classList.add('active');
         const tab = findLyricsTab();
         const layoutOpen = document.querySelector('ytmusic-app-layout')?.getAttribute('player-ui-state') === 'PLAYER_PAGE_OPEN';
-        if (tab && layoutOpen && tab.getAttribute('aria-hidden') !== 'true') {
+        if (layoutOpen && (forcedPanelOpen || (tab && tab.getAttribute('aria-hidden') !== 'true'))) {
           const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
           lineEls[activeIdx].scrollIntoView({
             behavior: reduced ? 'auto' : 'smooth',
@@ -478,11 +618,16 @@
         }
         mountIntoTab();
         domObs = new MutationObserver(() => {
-          const tab = findLyricsTab();
-          const isVisible = Boolean(hostEl && hostEl.style.display !== 'none');
-          if (Boolean(tab) !== isVisible || (tab && hostEl?.parentElement !== tab)) {
-            mountIntoTab();
-          }
+          if (tabObsTimer) return;
+          tabObsTimer = setTimeout(() => {
+            tabObsTimer = 0;
+            syncLyricsTabAvailability();
+            const tab = findLyricsTab();
+            const isVisible = Boolean(hostEl && hostEl.style.display !== 'none');
+            if (!forcedPanelOpen && (Boolean(tab) !== isVisible || (tab && hostEl?.parentElement !== tab))) {
+              mountIntoTab();
+            }
+          }, 150);
         });
         domObs.observe(page, {
           childList: true,
@@ -514,8 +659,24 @@
       unsubTime?.();
       unsubTrack = null;
       unsubTime = null;
+      if (tabObsTimer) {
+        clearTimeout(tabObsTimer);
+        tabObsTimer = 0;
+      }
       domObs?.disconnect();
       domObs = null;
+      closeForcedPanel();
+      const pTab = findLyricsPaperTab();
+      if (pTab && pTab.getAttribute('data-ytmr-forced') === '1') {
+        pTab.removeAttribute('data-ytmr-forced');
+        pTab.setAttribute('disabled', '');
+        pTab.setAttribute('aria-disabled', 'true');
+        try { pTab.disabled = true; } catch (_) {}
+        pTab.style.pointerEvents = '';
+        pTab.style.opacity = '';
+        pTab.style.cursor = '';
+      }
+      boundPaperTabs = null;
       findLyricsTab()?.classList.remove('ytmr-lyrics-active');
       hostEl?.remove();
       hostEl = null;
