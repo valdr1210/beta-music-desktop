@@ -120,7 +120,7 @@ pub fn get_tray_state_json(app: &AppHandle) -> Value {
     let lang = cfg
         .get_path("system.language")
         .as_str()
-        .unwrap_or("ru_RU")
+        .unwrap_or("en_US")
         .to_string();
 
     json!({

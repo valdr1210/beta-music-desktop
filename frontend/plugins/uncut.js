@@ -1,16 +1,41 @@
 (function () {
   if (!window.YTMR) return;
 
-  let indexEntries = {};
+  const BETA_BD_URL = 'https://raw.githubusercontent.com/valdr1210/beta-bd/refs/heads/main/BetaBD.json';
+  const ALLOWED_HOSTS = new Set(['raw.githubusercontent.com']);
+  const MAX_INDEX_BYTES = 4 * 1024 * 1024;
+  const MAX_AUDIO_BYTES = 35 * 1024 * 1024;
+  const INDEX_TIMEOUT_MS = 8000;
+  const AUDIO_TIMEOUT_MS = 25000;
+
+  let pluginActive = false;
+  let indexEntries = Object.create(null);
   let indexCount = 0;
   let activeKey = '';
   let activeBlobUrl = '';
+  let altReady = false;
   let loadToken = 0;
   let altAudio = null;
   let hookedVideo = null;
   let unsubTrack = null;
   let syncTimer = null;
+  let indexAbort = null;
   let savedVideoMuted = false;
+  let savedVideoVolume = 1;
+  let userVolume = 1;
+
+  const isAllowedUrl = (urlStr) => {
+    try {
+      const u = new URL(String(urlStr || ''));
+      if (u.protocol !== 'https:') return false;
+      if (u.username || u.password) return false;
+      return ALLOWED_HOSTS.has(u.hostname.toLowerCase());
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const isSafeKey = (k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
 
   const normalizeText = (value) =>
     String(value || '')
@@ -24,6 +49,12 @@
 
   const makeKey = (artist, title) => `${normalizeText(artist)}|${normalizeText(title)}`;
 
+  const normalizeArtistCollab = (value) =>
+    normalizeText(value)
+      .replace(/(?:^|\s)(?:и|and|with|x|feat|ft)(?=\s|$)/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   const ensureAudio = () => {
     if (!altAudio) {
       altAudio = new Audio();
@@ -35,6 +66,7 @@
 
   const stopAlt = (restoreMute = true) => {
     loadToken += 1;
+    altReady = false;
     if (altAudio) {
       try {
         altAudio.pause();
@@ -48,33 +80,105 @@
       } catch (_) {}
       activeBlobUrl = '';
     }
-    if (restoreMute && activeKey) {
-      const video = window.YTMR.getVideo();
-      if (video) {
-        video.muted = savedVideoMuted;
-      }
-    }
     if (window.__ytmrUncutAbort) {
       try { window.__ytmrUncutAbort.abort(); } catch (_) {}
       window.__ytmrUncutAbort = null;
     }
+    if (restoreMute && activeKey) {
+      const video = window.YTMR.getVideo();
+      if (video) {
+        video.muted = savedVideoMuted;
+        video.volume = savedVideoVolume;
+      }
+    }
     activeKey = '';
   };
 
-  const syncFromVideo = () => {
-    if (!activeKey || !altAudio) return;
+  const fetchWithTimeout = async (urlStr, timeoutMs, externalCtrl) => {
+    const ctrl = externalCtrl || new AbortController();
+    const timer = setTimeout(() => {
+      try { ctrl.abort(); } catch (_) {}
+    }, timeoutMs);
+    try {
+      return await fetch(urlStr, {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const fetchAudioBlob = async (urlStr, abortCtrl) => {
+    const res = await fetchWithTimeout(urlStr, AUDIO_TIMEOUT_MS, abortCtrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (ct && !ct.startsWith('audio/') && ct !== 'application/octet-stream') {
+      throw new Error(`unexpected content-type: ${ct}`);
+    }
+    const cl = Number(res.headers.get('content-length') || 0);
+    if (cl > MAX_AUDIO_BYTES) throw new Error('file too large');
+    let buf;
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_AUDIO_BYTES) {
+          try { abortCtrl?.abort(); } catch (_) {}
+          throw new Error('file too large');
+        }
+        chunks.push(value);
+      }
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.byteLength;
+      }
+      buf = merged.buffer;
+    } else {
+      buf = await res.arrayBuffer();
+    }
+    if (buf.byteLength > MAX_AUDIO_BYTES) throw new Error('file too large');
+    return { buf, mime: ct.startsWith('audio/') ? ct : 'audio/mpeg' };
+  };
+
+  const syncVolumeFromVideo = () => {
+    if (!pluginActive || !altAudio || !activeKey || !altReady) return;
     const video = window.YTMR.getVideo();
     if (!video) return;
+    // Keep the underlying YTM <video> completely silent (muted + volume=0)
+    // so YouTube's internal unmute on setVolume can never leak double audio.
     if (!video.muted) {
-      savedVideoMuted = false;
       video.muted = true;
     }
-    const targetVol = Math.max(0, Math.min(1, Number(video.volume) || 0));
-    if (Math.abs(altAudio.volume - targetVol) > 0.01) {
-      altAudio.volume = targetVol;
+    if (video.volume !== 0) {
+      try { video.volume = 0; } catch (_) {}
     }
+    const nextVol = Math.max(0, Math.min(1, userVolume));
+    if (Math.abs(altAudio.volume - nextVol) > 0.001) {
+      altAudio.volume = nextVol;
+    }
+  };
+
+  const setUserVolume = (volPercent) => {
+    const v = Math.max(0, Math.min(1, (Number(volPercent) || 0) / 100));
+    userVolume = v;
+    if (altAudio) altAudio.volume = v;
+  };
+
+  const syncFromVideo = () => {
+    if (!pluginActive || !altAudio || !activeKey || !altReady) return;
+    const video = window.YTMR.getVideo();
+    if (!video) return;
+    syncVolumeFromVideo();
     const drift = Math.abs((altAudio.currentTime || 0) - (video.currentTime || 0));
-    if (Number.isFinite(video.currentTime) && drift > 0.65 && altAudio.readyState >= 1) {
+    if (drift > 0.35 && Number.isFinite(video.currentTime)) {
       try {
         altAudio.currentTime = video.currentTime;
       } catch (_) {}
@@ -91,7 +195,7 @@
     hookedVideo.removeEventListener('play', syncFromVideo);
     hookedVideo.removeEventListener('pause', syncFromVideo);
     hookedVideo.removeEventListener('seeked', syncFromVideo);
-    hookedVideo.removeEventListener('volumechange', syncFromVideo);
+    hookedVideo.removeEventListener('volumechange', syncVolumeFromVideo);
     hookedVideo = null;
   };
 
@@ -103,142 +207,151 @@
     video.addEventListener('play', syncFromVideo);
     video.addEventListener('pause', syncFromVideo);
     video.addEventListener('seeked', syncFromVideo);
-    video.addEventListener('volumechange', syncFromVideo);
+    video.addEventListener('volumechange', syncVolumeFromVideo);
+  };
+
+  const mergeNonRemovedEntries = (base, incoming) => {
+    const out = Object.create(null);
+    if (base) {
+      for (const k of Object.keys(base)) {
+        if (isSafeKey(k)) out[k] = base[k];
+      }
+    }
+    if (incoming && typeof incoming === 'object' && !Array.isArray(incoming)) {
+      for (const k of Object.keys(incoming)) {
+        if (!isSafeKey(k)) continue;
+        const v = incoming[k];
+        if (v && v.removed === true) continue;
+        out[k] = v;
+      }
+    }
+    return out;
   };
 
   const loadIndex = async () => {
     try {
       const res = await window.YTMR.invoke('ytmr_read_local_index');
+      if (!pluginActive) return;
       if (res?.ok && res.entries && typeof res.entries === 'object') {
-        indexEntries = res.entries;
+        indexEntries = mergeNonRemovedEntries(Object.create(null), res.entries);
         indexCount = Object.keys(indexEntries).length;
         onTrackChange(window.YTMR.track);
       }
     } catch (_) {}
+
+    if (!pluginActive) return;
+    const ctrl = new AbortController();
+    indexAbort = ctrl;
+    try {
+      const r = await fetchWithTimeout(BETA_BD_URL, INDEX_TIMEOUT_MS, ctrl);
+      if (!pluginActive || !r.ok) return;
+      const cl = Number(r.headers.get('content-length') || 0);
+      if (cl > MAX_INDEX_BYTES) return;
+      const text = await r.text();
+      if (!pluginActive || text.length > MAX_INDEX_BYTES) return;
+      const beta = JSON.parse(text);
+      if (beta && typeof beta === 'object' && !Array.isArray(beta)) {
+        indexEntries = mergeNonRemovedEntries(indexEntries, beta);
+        indexCount = Object.keys(indexEntries).length;
+        onTrackChange(window.YTMR.track);
+      }
+    } catch (_) {} finally {
+      if (indexAbort === ctrl) indexAbort = null;
+    }
   };
 
   const onTrackChange = (track) => {
+    if (!pluginActive) return;
     if (!track || !track.title || indexCount === 0) {
       stopAlt(true);
       return;
     }
     const key = makeKey(track.artist, track.title);
+    const tNorm = normalizeText(track.title);
     let entry = indexEntries[key];
-    if (!entry && track.artist) {
-      const firstArtist = normalizeText(track.artist.split(/,|&|\bfeat\b|\bft\b/i)[0]);
-      const tNorm = normalizeText(track.title);
-      if (firstArtist && tNorm) {
+    if (!entry && track.artist && tNorm) {
+      const collabArtist = normalizeArtistCollab(track.artist);
+      if (collabArtist) {
+        entry = indexEntries[`${collabArtist}|${tNorm}`];
+      }
+    }
+    if (!entry && track.artist && tNorm) {
+      const firstArtist = normalizeText(
+        track.artist.split(/,|&|\s+и\s+|\s+x\s+|\bfeat\b|\bft\b/i)[0],
+      );
+      if (firstArtist) {
         entry = indexEntries[`${firstArtist}|${tNorm}`];
       }
     }
-    if (!entry || !entry.url) {
+    if (!entry || !entry.url || entry.removed === true) {
       stopAlt(true);
       return;
     }
-    if (key === activeKey && altAudio?.src) {
-      syncFromVideo();
+    const vCheck = window.YTMR.getVideo();
+    if (
+      vCheck &&
+      vCheck.readyState >= 1 &&
+      Number.isFinite(vCheck.duration) &&
+      vCheck.duration > 0 &&
+      Number(entry.duration_sec) > 0 &&
+      Math.abs(vCheck.duration - Number(entry.duration_sec)) > 10
+    ) {
+      stopAlt(true);
+      return;
+    }
+    // Avoid aborting and re-downloading the exact same track while already active/in-flight.
+    if (key === activeKey) {
+      if (altReady && altAudio?.src) syncFromVideo();
       return;
     }
 
-    let parsedUrl;
-    try {
-      parsedUrl = new URL(entry.url);
-    } catch (_) {
-      stopAlt(true);
-      return;
-    }
-    if (parsedUrl.protocol !== 'https:') {
+    if (!isAllowedUrl(entry.url)) {
       stopAlt(true);
       return;
     }
 
-    const video = window.YTMR.getVideo();
-    if (video) {
-      if (!activeKey) {
-        savedVideoMuted = video.muted;
-      }
-      video.muted = true;
-    }
     bindVideo();
     stopAlt(false);
     const myToken = loadToken;
     activeKey = key;
 
-    const MAX_AUDIO_BYTES = 35 * 1024 * 1024;
-    if (window.__ytmrUncutAbort) {
-      try { window.__ytmrUncutAbort.abort(); } catch (_) {}
-    }
     const abortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
     window.__ytmrUncutAbort = abortCtrl;
-    fetch(parsedUrl.toString(), {
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      ...(abortCtrl ? { signal: abortCtrl.signal } : {}),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const ct = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-        if (ct && !ct.startsWith('audio/') && ct !== 'application/octet-stream') {
-          throw new Error(`unexpected content-type: ${ct}`);
-        }
-        const cl = Number(res.headers.get('content-length') || 0);
-        if (cl > MAX_AUDIO_BYTES) throw new Error('file too large');
-        let buf;
-        if (res.body && typeof res.body.getReader === 'function') {
-          const reader = res.body.getReader();
-          const chunks = [];
-          let total = 0;
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            total += value.byteLength;
-            if (total > MAX_AUDIO_BYTES) {
-              try { abortCtrl?.abort(); } catch (_) {}
-              throw new Error('file too large');
-            }
-            chunks.push(value);
-          }
-          const merged = new Uint8Array(total);
-          let offset = 0;
-          for (const c of chunks) {
-            merged.set(c, offset);
-            offset += c.byteLength;
-          }
-          buf = merged.buffer;
-        } else {
-          buf = await res.arrayBuffer();
-        }
-        return { buf, mime: ct.startsWith('audio/') ? ct : 'audio/mpeg' };
-      })
+    fetchAudioBlob(entry.url, abortCtrl)
       .then(({ buf, mime }) => {
-        if (buf.byteLength > MAX_AUDIO_BYTES) throw new Error('file too large');
-        if (myToken !== loadToken) return;
+        if (!pluginActive || myToken !== loadToken) return;
         const blob = new Blob([buf], { type: mime });
         activeBlobUrl = URL.createObjectURL(blob);
         const audio = ensureAudio();
         audio.src = activeBlobUrl;
-        const applyInitialSync = () => {
-          if (myToken !== loadToken) return;
+        const applyReady = () => {
+          if (!pluginActive || myToken !== loadToken) return;
           const v = window.YTMR.getVideo();
-          audio.volume = v ? Math.max(0, Math.min(1, Number(v.volume) || 0)) : 1;
-          if (v && Number.isFinite(v.currentTime)) {
-            try {
-              audio.currentTime = v.currentTime;
-            } catch (_) {}
+          if (v) {
+            if (!altReady) {
+              savedVideoMuted = v.muted;
+              savedVideoVolume = Number.isFinite(v.volume) ? v.volume : 1;
+              userVolume = savedVideoVolume;
+            }
+            v.muted = true;
+            try { v.volume = 0; } catch (_) {}
+            audio.volume = Math.max(0, Math.min(1, userVolume));
+            if (Number.isFinite(v.currentTime)) {
+              try { audio.currentTime = v.currentTime; } catch (_) {}
+            }
+          }
+          altReady = true;
+          if (!v || !v.paused) {
+            audio.play().catch(() => {
+              if (myToken !== loadToken) return;
+              stopAlt(true);
+            });
           }
         };
         if (audio.readyState >= 1) {
-          applyInitialSync();
+          applyReady();
         } else {
-          audio.addEventListener('loadedmetadata', applyInitialSync, { once: true });
-        }
-        const v = window.YTMR.getVideo();
-        audio.volume = v ? Math.max(0, Math.min(1, Number(v.volume) || 0)) : 1;
-        if (!v || !v.paused) {
-          audio.play().catch(() => {
-            if (myToken !== loadToken) return;
-            stopAlt(true);
-          });
+          audio.addEventListener('loadedmetadata', applyReady, { once: true });
         }
       })
       .catch(() => {
@@ -250,12 +363,15 @@
   window.YTMR.registerPlugin({
     id: 'uncut',
     name: 'Убрать цензуру треков',
-    description:
-      'Подменяет аудиопоток из других источников, где песня без цензуры (спасибо FckCensor).',
+    description: 'Подменяет аудиопоток из других источников, где песня без цензуры (спасибо FckCensor).',
     defaultConfig: {
       enabled: false,
     },
     start() {
+      pluginActive = true;
+      window.__ytmrUncutActive = () => Boolean(pluginActive && activeKey && altReady);
+      window.__ytmrUncutSetVolume = setUserVolume;
+      window.__ytmrUncutGetVolume = () => Math.round(userVolume * 100);
       loadIndex();
       bindVideo();
       unsubTrack = window.YTMR.onTrackChange(onTrackChange);
@@ -265,6 +381,14 @@
       }, 300);
     },
     stop() {
+      pluginActive = false;
+      window.__ytmrUncutActive = null;
+      window.__ytmrUncutSetVolume = null;
+      window.__ytmrUncutGetVolume = null;
+      if (indexAbort) {
+        try { indexAbort.abort(); } catch (_) {}
+        indexAbort = null;
+      }
       unsubTrack?.();
       unsubTrack = null;
       if (syncTimer) {

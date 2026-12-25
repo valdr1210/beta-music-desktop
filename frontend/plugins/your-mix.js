@@ -952,7 +952,9 @@
       bindMixPlaybackHooks();
     }, 350);
 
+    const myMixRun = (window.__ytmrMixRunToken = (window.__ytmrMixRunToken || 0) + 1);
     const results = await Promise.allSettled(seeds.map((s) => fetchSeedRelated(s.videoId)));
+    if (!mixState.active || myMixRun !== window.__ytmrMixRunToken) return;
     const buckets = results
       .filter((r) => r.status === 'fulfilled' && r.value.length > 0)
       .map((r) => r.value);

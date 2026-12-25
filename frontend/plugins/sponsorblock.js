@@ -52,13 +52,19 @@
           }))
           .sort((a, b) => a.start - b.start);
       }
-    } catch (_) {}
+    } catch (_) {} finally {
+      if (fetchAbort === ctrl) fetchAbort = null;
+    }
   };
 
   const onTime = (currentTime) => {
     if (!segments.length) return;
     const video = window.YTMR.getVideo();
     if (!video) return;
+
+    if (lastSkippedEnd > 0 && currentTime < lastSkippedEnd - 2) {
+      lastSkippedEnd = -1;
+    }
 
     const dur = Number(video.duration) || 0;
     for (const seg of segments) {
@@ -85,7 +91,7 @@
     description:
       'Пропускает вступления, спонсорские вставки и не-музыкальные фрагменты в клипах.',
     defaultConfig: {
-      enabled: true,
+      enabled: false,
       sponsor: true,
       intro: true,
       outro: true,

@@ -45,7 +45,7 @@ pub fn default_config() -> Value {
                 "hideUpgrade": true
             },
             "sponsorblock": {
-                "enabled": true,
+                "enabled": false,
                 "sponsor": true,
                 "intro": true,
                 "outro": true,

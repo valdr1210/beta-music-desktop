@@ -137,6 +137,150 @@
     m3u: 'audio/x-mpegurl;charset=utf-8',
   };
 
+  const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+  const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+  const extractVideoId = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (VIDEO_ID_RE.test(s)) return s;
+    try {
+      const u = new URL(s, 'https://music.youtube.com');
+      const v = u.searchParams.get('v');
+      if (v && VIDEO_ID_RE.test(v)) return v;
+      if (u.hostname.toLowerCase().endsWith('youtu.be')) {
+        const seg = u.pathname.replace(/^\/+/, '').split('/')[0];
+        if (VIDEO_ID_RE.test(seg)) return seg;
+      }
+    } catch (_) {}
+    const m = s.match(/(?:[?&]v=|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/);
+    return m ? m[1] : '';
+  };
+
+  const parseCsvLine = (line) => {
+    const out = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (inQuotes) {
+        if (ch === '"' && line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          cur += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        out.push(cur);
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur);
+    return out.map((cell) => (cell.startsWith("'") ? cell.slice(1) : cell).trim());
+  };
+
+  const parseImportedVideoIds = (text, fileName) => {
+    const ext = String(fileName || '').toLowerCase().split('.').pop() || '';
+    const ids = [];
+    const seen = new Set();
+    const pushId = (raw) => {
+      const id = extractVideoId(raw);
+      if (id && !seen.has(id) && ids.length < 500) {
+        seen.add(id);
+        ids.push(id);
+      }
+    };
+
+    if (ext === 'json' || text.trim().startsWith('[')) {
+      try {
+        const arr = JSON.parse(text);
+        if (Array.isArray(arr)) {
+          for (const item of arr) {
+            if (typeof item === 'string') pushId(item);
+            else if (item && typeof item === 'object') {
+              pushId(item.url || item.videoId || item.video_id || '');
+            }
+          }
+          if (ids.length > 0) return ids;
+        }
+      } catch (_) {}
+    }
+
+    if (ext === 'csv') {
+      const lines = text.split(/\r?\n/).filter((l) => l.trim());
+      for (let i = 0; i < lines.length; i += 1) {
+        const cols = parseCsvLine(lines[i]);
+        if (i === 0 && /^title$/i.test(cols[0] || '') && /url/i.test(cols[cols.length - 1] || '')) {
+          continue;
+        }
+        for (let c = cols.length - 1; c >= 0; c -= 1) {
+          const id = extractVideoId(cols[c]);
+          if (id) {
+            pushId(id);
+            break;
+          }
+        }
+      }
+      if (ids.length > 0) return ids;
+    }
+
+    // M3U / M3U8 / TXT / fallback URL scan
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const matches = trimmed.match(/https?:\/\/[^\s)"',<>]+/gi);
+      if (matches) {
+        for (const u of matches) pushId(u);
+      } else {
+        pushId(trimmed);
+      }
+    }
+    return ids;
+  };
+
+  const importPlaylistFile = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.txt,.csv,.json,.m3u,.m3u8';
+    input.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file) return;
+      if (file.size > MAX_IMPORT_BYTES) {
+        window.YTMR.toast('Файл слишком большой (лимит 2 МБ)');
+        return;
+      }
+      file
+        .text()
+        .then((text) => {
+          const ids = parseImportedVideoIds(text, file.name);
+          if (ids.length === 0) {
+            window.YTMR.toast('Не найдено ссылок YouTube Music (watch?v=...)');
+            return;
+          }
+          const batch = ids.slice(0, 50);
+          window.YTMR.toast(
+            ids.length > batch.length
+              ? `Импортировано ${batch.length} из ${ids.length} треков (лимит очереди YTM)`
+              : `Импортировано ${batch.length} трек(ов) — открываю очередь`,
+          );
+          window.location.href = `https://music.youtube.com/watch_videos?video_ids=${batch.join(',')}`;
+        })
+        .catch(() => {
+          window.YTMR.toast('Не удалось прочитать файл');
+        });
+    });
+    document.body.appendChild(input);
+    input.click();
+  };
+
   const exportTracks = async (cfg, mode = 'download') => {
     const source = cfg.source || 'auto';
     const format = cfg.format || 'txt';
@@ -232,9 +376,9 @@
   window.YTMR.registerPlugin({
     id: 'playlistExport',
     category: 'player',
-    name: 'Экспорт плейлиста',
+    name: 'Экспорт и импорт плейлиста',
     description:
-      'Быстрая выгрузка треков из плейлиста, альбома или очереди в файл или буфер обмена.',
+      'Выгрузка треков в файл или буфер обмена и импорт очереди из TXT, CSV, JSON или M3U.',
     defaultConfig: {
       enabled: true,
       format: 'txt',
@@ -274,9 +418,14 @@
         buttons: [
           { id: 'download', label: 'Скачать файл' },
           { id: 'copy', label: 'Скопировать список' },
+          { id: 'import', label: 'Импорт файла' },
         ],
         onAction(actionId, cfg) {
-          exportTracks(cfg, actionId);
+          if (actionId === 'import') {
+            importPlaylistFile();
+          } else {
+            exportTracks(cfg, actionId);
+          }
         },
       },
     ],

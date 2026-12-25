@@ -245,7 +245,12 @@ pub fn ytmr_set_system_option(
         }
         "language" => {
             if let Some(lang) = value.as_str() {
-                state.set_path("system.language", json!(lang));
+                if matches!(
+                    lang,
+                    "en_US" | "ru_RU" | "zh_CN" | "de_DE" | "fr_FR" | "es_ES" | "pt_BR" | "ja_JP"
+                ) {
+                    state.set_path("system.language", json!(lang));
+                }
             }
         }
         "proxy" => {

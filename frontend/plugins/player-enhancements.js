@@ -171,6 +171,38 @@
   });
 
   // 3. Precise mouse-wheel volume over bottom player bar
+  let wheelTimer = 0;
+  let wheelTargetVol = null;
+
+  const flushWheelVolume = () => {
+    wheelTimer = 0;
+    const vol = wheelTargetVol;
+    if (vol === null) return;
+    wheelTargetVol = null;
+
+    // While uncut owns playback, route volume straight to altAudio so YouTube's
+    // player API never unmutes/leaks the underlying <video> stream.
+    if (window.__ytmrUncutActive?.()) {
+      try { window.__ytmrUncutSetVolume?.(vol); } catch (_) {}
+      return;
+    }
+
+    const api = window.YTMR.getPlayerApi();
+    const video = window.YTMR.getVideo();
+
+    if (typeof api?.setVolume === 'function') {
+      try {
+        if (vol > 0 && api.isMuted?.()) api.unMute?.();
+        api.setVolume(vol);
+      } catch (_) {}
+    } else if (video) {
+      try {
+        if (vol > 0 && video.muted) video.muted = false;
+        video.volume = vol / 100;
+      } catch (_) {}
+    }
+  };
+
   const onWheel = (e) => {
     const t = e.target;
     if (!(t instanceof Element) || !t.closest('ytmusic-player-bar')) return;
@@ -185,39 +217,31 @@
     const api = window.YTMR.getPlayerApi();
     const video = window.YTMR.getVideo();
 
-    let cur = NaN;
-    if (slider && Number.isFinite(Number(slider.value))) {
+    let cur = wheelTargetVol !== null ? wheelTargetVol : NaN;
+    if (!Number.isFinite(cur) && window.__ytmrUncutActive?.()) {
+      const uv = Number(window.__ytmrUncutGetVolume?.());
+      if (Number.isFinite(uv)) cur = uv;
+    }
+    if (!Number.isFinite(cur) && slider && Number.isFinite(Number(slider.value))) {
       cur = Number(slider.value);
-    } else if (video && Number.isFinite(video.volume)) {
-      cur = Math.round(video.volume * 100);
-    } else if (typeof api?.getVolume === 'function') {
+    } else if (!Number.isFinite(cur) && typeof api?.getVolume === 'function') {
       const av = Number(api.getVolume());
       if (Number.isFinite(av)) cur = av;
+    } else if (!Number.isFinite(cur) && video && Number.isFinite(video.volume)) {
+      cur = Math.round(video.volume * 100);
     }
     if (!Number.isFinite(cur)) cur = 50;
 
     const vol = Math.max(0, Math.min(100, Math.round(cur + delta)));
+    wheelTargetVol = vol;
 
-    if (typeof api?.setVolume === 'function') {
-      try {
-        api.setVolume(vol);
-        if (vol > 0 && api.isMuted?.()) api.unMute?.();
-      } catch (_) {}
-    }
-    if (video) {
-      try {
-        video.volume = vol / 100;
-        if (vol > 0 && video.muted) video.muted = false;
-      } catch (_) {}
-    }
+    // Update slider immediately for crisp visual feedback; throttle actual audio API calls
+    // to ~50ms so rapid scrolling never floods the audio buffer or crackles.
     if (slider) {
-      try {
-        slider.value = vol;
-        slider.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
-      } catch (_) {}
+      try { slider.value = vol; } catch (_) {}
     }
-    if (typeof bar?.updateVolume === 'function') {
-      try { bar.updateVolume(vol); } catch (_) {}
+    if (!wheelTimer) {
+      wheelTimer = setTimeout(flushWheelVolume, 45);
     }
 
     window.YTMR.hud(`Громкость: ${vol}%`);
@@ -247,6 +271,11 @@
     },
     stop() {
       window.removeEventListener('wheel', onWheel);
+      if (wheelTimer) {
+        clearTimeout(wheelTimer);
+        wheelTimer = 0;
+      }
+      wheelTargetVol = null;
     },
   });
 })();
