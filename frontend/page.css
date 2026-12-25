@@ -39,7 +39,17 @@ ytmusic-app {
   overflow-y: auto !important;
   overflow-x: hidden !important;
   background: #0f0f12;
-  clip-path: inset(0 round 12px);
+  /* Do NOT apply clip-path here: clip-path creates a containing block for
+     position: fixed children, causing ytmusic-player-bar to scroll off-screen.
+     Window rounding is already handled by body's clip-path. */
+}
+
+ytmusic-player-bar,
+#player-bar-background.ytmusic-app-layout {
+  position: fixed !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
 }
 
 :root,
