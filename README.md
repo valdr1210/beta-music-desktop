@@ -36,3 +36,9 @@ Linux builds (`.deb`, `.rpm`, `.AppImage`) also run automatically in GitHub Acti
 ## Disclaimer
 
 This is an unofficial, independent client and is not affiliated with, endorsed by, or connected to Google or YouTube.
+
+---
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/valdr1210/beta-bd/main/.github/assets/gemini-banner.png" alt="Gemini" width="480">
+</div>
