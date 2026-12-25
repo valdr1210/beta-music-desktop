@@ -40,5 +40,5 @@ This is an unofficial, independent client and is not affiliated with, endorsed b
 ---
 
 <div align="center">
-  <img src="https://plaan.ai/wp-content/uploads/2026/12/7587684864.jpg" alt="Gemini" width="100%">
+  <img src="https://raw.githubusercontent.com/valdr1210/beta-bd/main/.github/assets/gemini-banner.png" alt="Gemini" width="480">
 </div>
