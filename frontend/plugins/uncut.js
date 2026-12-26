@@ -26,6 +26,9 @@
   let savedVideoMuted = false;
   let savedVideoVolume = 1;
   let userVolume = 1;
+  let userMuted = false;
+  let hookedSlider = null;
+  let hookedMuteBtn = null;
 
   const isAllowedUrl = (urlStr) => {
     try {
@@ -117,8 +120,8 @@
     if (restoreMute && activeKey) {
       const video = window.YTMR.getVideo();
       if (video) {
-        video.muted = savedVideoMuted;
-        video.volume = savedVideoVolume;
+        video.muted = userMuted || userVolume <= 0.001;
+        video.volume = Math.max(0, Math.min(1, userVolume));
       }
     }
     activeKey = '';
@@ -178,6 +181,61 @@
     return { buf, mime: ct.startsWith('audio/') ? ct : 'audio/mpeg' };
   };
 
+  const getVolumeSlider = () =>
+    document.querySelector('ytmusic-player-bar #volume-slider, ytmusic-player-bar tp-yt-paper-slider#volume-slider');
+
+  const getMuteBtn = () =>
+    document.querySelector('ytmusic-player-bar .volume, ytmusic-player-bar #volume-button');
+
+  const readUiVolume = () => {
+    const slider = getVolumeSlider();
+    if (!slider) return null;
+    const raw =
+      slider.dragging && slider.immediateValue !== undefined && slider.immediateValue !== ''
+        ? slider.immediateValue
+        : slider.value;
+    const num = Number(raw);
+    if (Number.isFinite(num)) {
+      return Math.max(0, Math.min(1, num / 100));
+    }
+    return null;
+  };
+
+  const isUiMuted = () => {
+    const btn = getMuteBtn();
+    if (!btn) return false;
+    if (btn.hasAttribute('muted') || btn.getAttribute('aria-pressed') === 'true') return true;
+    const aria = (btn.getAttribute('aria-label') || btn.getAttribute('title') || '').toLowerCase();
+    if (aria.includes('включить звук') || aria.includes('unmute')) return true;
+    return false;
+  };
+
+  const applyVolumeToAlt = () => {
+    if (!pluginActive || !altAudio || !activeKey || !altReady) return;
+    const nextVol = Math.max(0, Math.min(1, userVolume));
+    const nextMuted = Boolean(userMuted || nextVol <= 0.001);
+    if (altAudio.muted !== nextMuted) {
+      altAudio.muted = nextMuted;
+    }
+    if (Math.abs(altAudio.volume - nextVol) > 0.001) {
+      altAudio.volume = nextVol;
+    }
+  };
+
+  const syncVolumeFromUi = () => {
+    const uiVol = readUiVolume();
+    if (uiVol !== null) {
+      userVolume = uiVol;
+    }
+    userMuted = isUiMuted();
+    applyVolumeToAlt();
+  };
+
+  const onMuteClick = () => {
+    setTimeout(syncVolumeFromUi, 0);
+    setTimeout(syncVolumeFromUi, 60);
+  };
+
   const syncVolumeFromVideo = () => {
     if (!pluginActive || !altAudio || !activeKey || !altReady) return;
     const video = window.YTMR.getVideo();
@@ -190,16 +248,14 @@
     if (video.volume !== 0) {
       try { video.volume = 0; } catch (_) {}
     }
-    const nextVol = Math.max(0, Math.min(1, userVolume));
-    if (Math.abs(altAudio.volume - nextVol) > 0.001) {
-      altAudio.volume = nextVol;
-    }
+    syncVolumeFromUi();
   };
 
   const setUserVolume = (volPercent) => {
     const v = Math.max(0, Math.min(1, (Number(volPercent) || 0) / 100));
     userVolume = v;
-    if (altAudio) altAudio.volume = v;
+    userMuted = v <= 0.001;
+    applyVolumeToAlt();
   };
 
   const syncFromVideo = () => {
@@ -221,23 +277,61 @@
   };
 
   const unbindVideo = () => {
-    if (!hookedVideo) return;
-    hookedVideo.removeEventListener('play', syncFromVideo);
-    hookedVideo.removeEventListener('pause', syncFromVideo);
-    hookedVideo.removeEventListener('seeked', syncFromVideo);
-    hookedVideo.removeEventListener('volumechange', syncVolumeFromVideo);
-    hookedVideo = null;
+    if (hookedVideo) {
+      hookedVideo.removeEventListener('play', syncFromVideo);
+      hookedVideo.removeEventListener('pause', syncFromVideo);
+      hookedVideo.removeEventListener('seeked', syncFromVideo);
+      hookedVideo.removeEventListener('volumechange', syncVolumeFromVideo);
+      hookedVideo = null;
+    }
+    if (hookedSlider) {
+      hookedSlider.removeEventListener('input', syncVolumeFromUi);
+      hookedSlider.removeEventListener('change', syncVolumeFromUi);
+      hookedSlider.removeEventListener('immediate-value-change', syncVolumeFromUi);
+      hookedSlider.removeEventListener('value-change', syncVolumeFromUi);
+      hookedSlider = null;
+    }
+    if (hookedMuteBtn) {
+      hookedMuteBtn.removeEventListener('click', onMuteClick);
+      hookedMuteBtn = null;
+    }
   };
 
   const bindVideo = () => {
     const video = window.YTMR.getVideo();
-    if (!video || video === hookedVideo) return;
-    unbindVideo();
-    hookedVideo = video;
-    video.addEventListener('play', syncFromVideo);
-    video.addEventListener('pause', syncFromVideo);
-    video.addEventListener('seeked', syncFromVideo);
-    video.addEventListener('volumechange', syncVolumeFromVideo);
+    if (video && video !== hookedVideo) {
+      if (hookedVideo) {
+        hookedVideo.removeEventListener('play', syncFromVideo);
+        hookedVideo.removeEventListener('pause', syncFromVideo);
+        hookedVideo.removeEventListener('seeked', syncFromVideo);
+        hookedVideo.removeEventListener('volumechange', syncVolumeFromVideo);
+      }
+      hookedVideo = video;
+      video.addEventListener('play', syncFromVideo);
+      video.addEventListener('pause', syncFromVideo);
+      video.addEventListener('seeked', syncFromVideo);
+      video.addEventListener('volumechange', syncVolumeFromVideo);
+    }
+    const slider = getVolumeSlider();
+    if (slider && slider !== hookedSlider) {
+      if (hookedSlider) {
+        hookedSlider.removeEventListener('input', syncVolumeFromUi);
+        hookedSlider.removeEventListener('change', syncVolumeFromUi);
+        hookedSlider.removeEventListener('immediate-value-change', syncVolumeFromUi);
+        hookedSlider.removeEventListener('value-change', syncVolumeFromUi);
+      }
+      hookedSlider = slider;
+      slider.addEventListener('input', syncVolumeFromUi);
+      slider.addEventListener('change', syncVolumeFromUi);
+      slider.addEventListener('immediate-value-change', syncVolumeFromUi);
+      slider.addEventListener('value-change', syncVolumeFromUi);
+    }
+    const muteBtn = getMuteBtn();
+    if (muteBtn && muteBtn !== hookedMuteBtn) {
+      if (hookedMuteBtn) hookedMuteBtn.removeEventListener('click', onMuteClick);
+      hookedMuteBtn = muteBtn;
+      muteBtn.addEventListener('click', onMuteClick);
+    }
   };
 
   const mergeNonRemovedEntries = (base, incoming) => {
@@ -401,11 +495,14 @@
             if (!altReady) {
               savedVideoMuted = v.muted;
               savedVideoVolume = Number.isFinite(v.volume) ? v.volume : 1;
-              userVolume = savedVideoVolume;
+              const uiVol = readUiVolume();
+              userVolume = uiVol !== null ? uiVol : savedVideoVolume;
+              userMuted = isUiMuted();
             }
             v.muted = true;
             try { v.volume = 0; } catch (_) {}
             audio.volume = Math.max(0, Math.min(1, userVolume));
+            audio.muted = Boolean(userMuted || userVolume <= 0.001);
             if (Number.isFinite(v.currentTime)) {
               try { audio.currentTime = v.currentTime; } catch (_) {}
             }
