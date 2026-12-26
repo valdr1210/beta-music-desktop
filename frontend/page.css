@@ -9,13 +9,16 @@ html {
   background-color: transparent !important;
   margin: 0 !important;
   padding: 0 !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
   overflow: hidden !important;
 }
 
 body {
   background: #0f0f12;
   color-scheme: dark;
-  min-height: 100vh;
+  height: 100vh !important;
+  max-height: 100vh !important;
   margin: 0 !important;
   padding: 0 !important;
   border-radius: 12px;

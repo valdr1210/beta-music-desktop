@@ -237,7 +237,8 @@ pub fn start_server_if_enabled(app: AppHandle) {
             for stream in listener.incoming() {
                 match stream {
                     Ok(mut stream) => {
-                        if ACTIVE_CONNS.load(Ordering::SeqCst) >= MAX_CONCURRENT_CONNS {
+                        if ACTIVE_CONNS.fetch_add(1, Ordering::SeqCst) >= MAX_CONCURRENT_CONNS {
+                            ACTIVE_CONNS.fetch_sub(1, Ordering::SeqCst);
                             write_json(
                                 &mut stream,
                                 503,
@@ -246,7 +247,6 @@ pub fn start_server_if_enabled(app: AppHandle) {
                             );
                             continue;
                         }
-                        ACTIVE_CONNS.fetch_add(1, Ordering::SeqCst);
                         let app_handle = app.clone();
                         if std::thread::Builder::new()
                             .name("ytmr-api-client".to_string())

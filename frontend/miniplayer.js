@@ -209,6 +209,22 @@
       ytmusic-player.ytmr-mp-dragging .ytmr-mp-grip {
         cursor: grabbing;
       }
+      #ytmr-mp-restore {
+        width: 40px !important;
+        height: 40px !important;
+        min-width: 40px !important;
+        padding: 0 !important;
+        margin: 0 2px !important;
+        border: none !important;
+        border-radius: 50% !important;
+        background: transparent !important;
+        color: #ffffff !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex: 0 0 auto !important;
+        transition: background 140ms ease, color 140ms ease, transform 120ms ease !important;
+      }
       #ytmr-mp-restore:hover {
         background: rgba(255, 255, 255, 0.1) !important;
         color: #ffffff !important;
@@ -386,20 +402,6 @@
       restoreBtn.title = isHidden ? txt.show : txt.hide;
       restoreBtn.setAttribute('aria-label', isHidden ? txt.show : txt.hide);
     }
-    restoreBtn.style.setProperty('width', '40px', 'important');
-    restoreBtn.style.setProperty('height', '40px', 'important');
-    restoreBtn.style.setProperty('min-width', '40px', 'important');
-    restoreBtn.style.setProperty('padding', '0', 'important');
-    restoreBtn.style.setProperty('margin', '0 2px', 'important');
-    restoreBtn.style.setProperty('border', 'none', 'important');
-    restoreBtn.style.setProperty('border-radius', '50%', 'important');
-    restoreBtn.style.setProperty('background', 'transparent', 'important');
-    restoreBtn.style.setProperty('color', isHidden ? '#ffffff' : 'rgba(255, 255, 255, 0.55)', 'important');
-    restoreBtn.style.setProperty('align-items', 'center', 'important');
-    restoreBtn.style.setProperty('justify-content', 'center', 'important');
-    restoreBtn.style.setProperty('cursor', 'pointer', 'important');
-    restoreBtn.style.setProperty('flex', '0 0 auto', 'important');
-    restoreBtn.style.setProperty('transition', 'background 140ms ease, color 140ms ease, transform 120ms ease', 'important');
     if (restoreBtn.parentElement !== mount.parent) {
       if (mount.before) mount.parent.insertBefore(restoreBtn, mount.before);
       else mount.parent.appendChild(restoreBtn);
@@ -407,14 +409,17 @@
     return restoreBtn;
   };
 
-  const isInteractiveTarget = (target) => {
-    if (!(target instanceof Element)) return false;
-    if (target.closest('#ytmr-mp-controls')) return true;
-    return Boolean(
-      target.closest(
-        'button, a, tp-yt-paper-icon-button, yt-icon-button, .ytp-button, .ytp-chrome-controls, input, [role="slider"]',
-      ),
-    );
+  const INTERACTIVE_SEL =
+    '#ytmr-mp-controls, button, a, tp-yt-paper-icon-button, yt-icon-button, .ytp-button, .ytp-chrome-controls, input, [role="slider"]';
+
+  const isInteractiveEvent = (e) => {
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+    for (const node of path) {
+      if (node instanceof Element && node.matches(INTERACTIVE_SEL)) {
+        return true;
+      }
+    }
+    return false;
   };
 
   const startDrag = (e, player, immediate) => {
@@ -436,6 +441,27 @@
     window.addEventListener('pointermove', onPointerMove, true);
     window.addEventListener('pointerup', onPointerUp, true);
     window.addEventListener('pointercancel', onPointerUp, true);
+    window.addEventListener('blur', endDrag);
+  };
+
+  const endDrag = () => {
+    if (!dragState) return;
+    const wasActive = dragState.active;
+    const player = dragState.player;
+    dragState = null;
+    window.removeEventListener('pointermove', onPointerMove, true);
+    window.removeEventListener('pointerup', onPointerUp, true);
+    window.removeEventListener('pointercancel', onPointerUp, true);
+    window.removeEventListener('blur', endDrag);
+    player?.classList.remove('ytmr-mp-dragging');
+    if (wasActive) {
+      saveOffset(offset);
+    }
+    if (suppressNextClick) {
+      setTimeout(() => {
+        suppressNextClick = false;
+      }, 60);
+    }
   };
 
   const onPointerMove = (e) => {
@@ -458,21 +484,7 @@
 
   const onPointerUp = (e) => {
     if (!dragState || e.pointerId !== dragState.pointerId) return;
-    const wasActive = dragState.active;
-    const player = dragState.player;
-    dragState = null;
-    window.removeEventListener('pointermove', onPointerMove, true);
-    window.removeEventListener('pointerup', onPointerUp, true);
-    window.removeEventListener('pointercancel', onPointerUp, true);
-    player?.classList.remove('ytmr-mp-dragging');
-    if (wasActive) {
-      saveOffset(offset);
-    }
-    if (suppressNextClick) {
-      setTimeout(() => {
-        suppressNextClick = false;
-      }, 60);
-    }
+    endDrag();
   };
 
   const bindPlayer = (player) => {
@@ -482,7 +494,7 @@
       'pointerdown',
       (e) => {
         if (e.button !== 0 || !isMiniplayerActive(player) || isHidden) return;
-        if (isInteractiveTarget(e.target)) return;
+        if (isInteractiveEvent(e)) return;
         startDrag(e, player, false);
       },
       true,
@@ -507,8 +519,9 @@
       const player = document.querySelector('ytmusic-player');
       const rBtn = ensureRestoreBtn();
       const isFs = Boolean(document.fullscreenElement);
+      const pageOpen = isPlayerPageOpen();
       if (rBtn) {
-        rBtn.style.setProperty('display', isHidden && !isFs ? 'inline-flex' : 'none', 'important');
+        rBtn.style.setProperty('display', isHidden && !isFs && !pageOpen ? 'inline-flex' : 'none', 'important');
       }
 
       if (!player) return;

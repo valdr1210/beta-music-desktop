@@ -1,25 +1,47 @@
 (function () {
   // 1. Unobtrusive Player (prevents player queue page from auto-popping on song play)
   let unobtrusiveStyle = null;
-  let didClickPlay = false;
+  let didClickPlayAt = 0;
+
+  const isRecentPlayClick = () => didClickPlayAt > 0 && Date.now() - didClickPlayAt < 2500;
 
   const onDocClick = (e) => {
     const t = e.target;
     if (!(t instanceof Element)) return;
     if (t.closest('ytmusic-player-bar')) {
-      didClickPlay = false;
+      didClickPlayAt = 0;
+      clearClosingClass();
+      return;
+    }
+    if (t.closest('ytmusic-player-page')) {
+      clearClosingClass();
       return;
     }
     if (
       (t.closest('ytmusic-play-button-renderer') || t.closest('#ytmr-your-mix-card')) &&
       !t.closest('ytmusic-player-page')
     ) {
-      didClickPlay = true;
+      didClickPlayAt = Date.now();
     }
   };
 
   let layoutObs = null;
+  let closingTimer = null;
   let pendingTimers = new Set();
+  const clearClosingClass = () => {
+    if (closingTimer) {
+      clearTimeout(closingTimer);
+      closingTimer = null;
+    }
+    document.body.classList.remove('ytmr-closing-player');
+  };
+  const scheduleClosingClear = (ms) => {
+    if (closingTimer) clearTimeout(closingTimer);
+    closingTimer = setTimeout(() => {
+      closingTimer = null;
+      document.body.classList.remove('ytmr-closing-player');
+    }, ms);
+  };
   const trackTimeout = (fn, ms) => {
     const id = setTimeout(() => {
       pendingTimers.delete(id);
@@ -43,15 +65,13 @@
       const closeIfOpen = (layout) => {
         const state = layout?.getAttribute('player-ui-state');
         if (state === 'PLAYER_PAGE_OPEN') {
-          didClickPlay = false;
+          didClickPlayAt = 0;
           document.body.classList.add('ytmr-closing-player');
           const toggleBtn =
             document.querySelector('ytmusic-player-bar .toggle-player-page-button') ||
             document.querySelector('.toggle-player-page-button');
           toggleBtn?.click();
-          trackTimeout(() => {
-            document.body.classList.remove('ytmr-closing-player');
-          }, 350);
+          scheduleClosingClear(350);
           return true;
         }
         return false;
@@ -59,21 +79,19 @@
 
       if (window.YTMR) {
         window.YTMR._markUnobtrusivePlay = () => {
-          didClickPlay = true;
+          didClickPlayAt = Date.now();
           document.body.classList.add('ytmr-closing-player');
           [80, 220, 480, 800].forEach((delay) => {
             trackTimeout(() => {
-              if (!didClickPlay) {
-                document.body.classList.remove('ytmr-closing-player');
+              if (!isRecentPlayClick()) {
+                clearClosingClass();
                 return;
               }
               const layout = document.querySelector('ytmusic-app-layout');
               closeIfOpen(layout);
             }, delay);
           });
-          trackTimeout(() => {
-            document.body.classList.remove('ytmr-closing-player');
-          }, 950);
+          scheduleClosingClear(950);
         };
       }
       document.addEventListener('click', onDocClick, true);
@@ -93,7 +111,7 @@
           return;
         }
         layoutObs = new MutationObserver(() => {
-          if (didClickPlay) {
+          if (isRecentPlayClick()) {
             closeIfOpen(layout);
           }
         });
@@ -106,7 +124,7 @@
     },
     stop() {
       clearTrackedTimers();
-      didClickPlay = false;
+      didClickPlayAt = 0;
       if (window.YTMR) {
         delete window.YTMR._markUnobtrusivePlay;
       }
@@ -252,7 +270,7 @@
     name: 'Точная громкость колёсиком',
     description:
       'Регулировка громкости прокруткой колеса мыши над нижней панелью плеера.',
-    defaultConfig: { enabled: true, step: 2 },
+    defaultConfig: { enabled: false, step: 2 },
     settings: [
       {
         key: 'step',
