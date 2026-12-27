@@ -40,6 +40,9 @@ jobs:
         run: cargo install tauri-cli --version "^2" --locked
 
       - name: Build Linux bundles
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: cargo tauri build --bundles deb,rpm,appimage --config '{"productName":"Beta Music"}'
         working-directory: src-tauri
 
@@ -51,3 +54,4 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
             src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/appimage/*.sig
