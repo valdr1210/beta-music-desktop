@@ -174,6 +174,13 @@
           pendingDislikeKey = '';
           pendingDislikeCount = 0;
           lastSkippedTitle = dedupKey;
+          try {
+            window.__ytmrRecordDislike?.(
+              window.YTMR.track?.videoId || '',
+              title,
+              window.YTMR.track?.artist || '',
+            );
+          } catch (_) {}
           window.YTMR.toast(`Пропущен дизлайк: ${title || dedupKey}`);
           window.YTMR.playerCommand('next');
         }

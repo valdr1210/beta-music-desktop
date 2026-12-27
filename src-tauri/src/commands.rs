@@ -280,3 +280,22 @@ pub fn ytmr_open_external(app: AppHandle, url: String) {
         }
     }
 }
+
+#[tauri::command]
+pub async fn ytmr_install_update(app: AppHandle) -> Result<String, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "no_update".to_string())?;
+    let ver = update.version.clone();
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+    app.restart();
+    #[allow(unreachable_code)]
+    Ok(ver)
+}

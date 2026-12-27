@@ -20,6 +20,7 @@
     "allow-ytmr-set-system-option",
     "allow-ytmr-open-external",
     "allow-ytmr-api-update-state",
-    "allow-ytmr-read-local-index"
+    "allow-ytmr-read-local-index",
+    "allow-ytmr-install-update"
   ]
 }

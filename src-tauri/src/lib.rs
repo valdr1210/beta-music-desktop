@@ -55,6 +55,7 @@ const APP_JS: &str = concat!(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -322,6 +323,7 @@ pub fn run() {
             commands::ytmr_read_local_index,
             commands::ytmr_set_system_option,
             commands::ytmr_open_external,
+            commands::ytmr_install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running YouTube Music Rust app");

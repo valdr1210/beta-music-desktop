@@ -120,6 +120,55 @@
   const RECENT_SEEDS_KEY = 'ytmr_mix_recent_seeds_v3';
   const RECENT_ARTISTS_KEY = 'ytmr_mix_recent_artists_v3';
   const RECENT_TRACKS_KEY = 'ytmr_mix_recent_tracks_v3';
+  const DISLIKED_TRACKS_KEY = 'ytmr_mix_disliked_v1';
+  const DISLIKED_TITLES_KEY = 'ytmr_mix_disliked_titles_v1';
+  const DISLIKED_ARTISTS_KEY = 'ytmr_mix_disliked_artists_v1';
+
+  const DERIVATIVE_RE =
+    /\b(sped\s*up|speed\s*up|slowed|reverb|nightcore|8d|bass\s*boost(?:ed)?|tik\s*tok|remix|rmx|mash\s*up|bootleg|pitch(?:ed)?|hardstyle|karaoke|instrumental|flip|rework|vip\s*mix|club\s*mix|extended\s*mix|radio\s*edit|lofi\s*(?:remix|flip|edit|beat|cover))\b|(?:ремикс|спид\s*ап|замедл|мэшап|бутлег|караоке|инструментал|эдит)/i;
+
+  function isDerivativeTitle(title) {
+    if (!title) return false;
+    return DERIVATIVE_RE.test(title);
+  }
+
+  function normalizeBaseTitle(title) {
+    if (!title) return '';
+    return title
+      .toLowerCase()
+      .replace(/\(.*?\)|\[.*?\]|\{.*?\}/g, ' ')
+      .replace(/\b(feat\.?|ft\.?|prod\.?|official|audio|video|lyrics?)\b.*/g, ' ')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  }
+
+  function parseDurationSec(durStr) {
+    if (!durStr) return 0;
+    const parts = durStr.trim().split(':').map((n) => parseInt(n, 10));
+    if (parts.some((n) => !Number.isFinite(n))) return 0;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return 0;
+  }
+
+  function recordDislike(videoId, title, artistKey) {
+    if (videoId) rememberValue(DISLIKED_TRACKS_KEY, videoId, 300);
+    const base = normalizeBaseTitle(title);
+    if (base && base.length >= 3) rememberValue(DISLIKED_TITLES_KEY, base, 300);
+    if (artistKey) rememberValue(DISLIKED_ARTISTS_KEY, artistKey, 80);
+  }
+
+  window.__ytmrRecordDislike = (videoId, title, artist) => {
+    recordDislike(videoId || '', title || '', extractArtistKey(artist || ''));
+  };
+
+  function getDislikeSets() {
+    return {
+      ids: new Set(loadJsonList(DISLIKED_TRACKS_KEY)),
+      titles: new Set(loadJsonList(DISLIKED_TITLES_KEY)),
+      artists: new Set(loadJsonList(DISLIKED_ARTISTS_KEY)),
+    };
+  }
 
   function loadJsonList(key) {
     try {
@@ -384,15 +433,27 @@
   function pickDiverseSeeds(pool, count, excludeIds) {
     const recent = new Set(loadJsonList(RECENT_SEEDS_KEY));
     const recentArtists = new Set(loadJsonList(RECENT_ARTISTS_KEY));
-    const scored = pool
-      .filter((s) => s.videoId && !excludeIds.has(s.videoId))
+    const disliked = getDislikeSets();
+    const cleanPool = pool.filter((s) => {
+      if (!s.videoId || excludeIds.has(s.videoId)) return false;
+      if (disliked.ids.has(s.videoId)) return false;
+      const base = normalizeBaseTitle(s.title);
+      if (base && disliked.titles.has(base)) return false;
+      if (isDerivativeTitle(s.title)) return false;
+      const sec = parseDurationSec(s.duration);
+      if (sec > 0 && sec < 55) return false;
+      return true;
+    });
+    const source = cleanPool.length >= 2 ? cleanPool : pool.filter((s) => s.videoId && !excludeIds.has(s.videoId) && !disliked.ids.has(s.videoId));
+    const scored = source
       .map((item) => ({
         item,
         score:
           item.weight +
           (recent.has(item.videoId) ? -3.5 : 0) +
           (item.artistKey && recentArtists.has(item.artistKey) ? -2.0 : 0) +
-          Math.random() * 2.6,
+          (item.artistKey && disliked.artists.has(item.artistKey) ? -1.8 : 0) +
+          Math.random() * 1.1,
       }))
       .sort((a, b) => b.score - a.score);
 
@@ -420,8 +481,13 @@
   function interleaveMultiSeedBuckets(buckets, existingIds, recentIds) {
     const merged = [];
     const seen = new Set(existingIds);
+    const seenTitles = new Set();
+    const disliked = getDislikeSets();
     const artistCounts = new Map();
     const lastArtists = [];
+    let derivativeCount = 0;
+    const MAX_DERIVATIVES = 1;
+    const MAX_PER_ARTIST = 2;
 
     const maxLen = buckets.reduce((m, b) => Math.max(m, b.length), 0);
     const flat = [];
@@ -430,23 +496,45 @@
         const tr = buckets[b][i];
         if (!tr || !tr.videoId || seen.has(tr.videoId)) continue;
         if (recentIds.has(tr.videoId)) continue;
+        if (disliked.ids.has(tr.videoId)) continue;
+        const sec = parseDurationSec(tr.duration);
+        if (sec > 0 && sec < 55) continue;
+        const base = normalizeBaseTitle(tr.title);
+        if (base && (disliked.titles.has(base) || seenTitles.has(base))) continue;
         seen.add(tr.videoId);
+        if (base) seenTitles.add(base);
         flat.push(tr);
       }
     }
 
-    const remaining = flat.slice();
+    // Prefer original non-derivative tracks and non-disliked artists first
+    const ordered = flat.sort((a, b) => {
+      const aDer = isDerivativeTitle(a.title) ? 1 : 0;
+      const bDer = isDerivativeTitle(b.title) ? 1 : 0;
+      if (aDer !== bDer) return aDer - bDer;
+      const aDis = a.artistKey && disliked.artists.has(a.artistKey) ? 1 : 0;
+      const bDis = b.artistKey && disliked.artists.has(b.artistKey) ? 1 : 0;
+      return aDis - bDis;
+    });
+
+    const remaining = ordered.slice();
     while (remaining.length > 0) {
       let pickIdx = remaining.findIndex((tr) => {
+        const isDer = isDerivativeTitle(tr.title);
+        if (isDer && (derivativeCount >= MAX_DERIVATIVES || merged.length < 3)) return false;
         if (!tr.artistKey) return true;
-        if ((artistCounts.get(tr.artistKey) || 0) >= 3) return false;
+        if ((artistCounts.get(tr.artistKey) || 0) >= MAX_PER_ARTIST) return false;
         return !lastArtists.includes(tr.artistKey);
       });
       if (pickIdx === -1) {
-        pickIdx = remaining.findIndex((tr) => !tr.artistKey || (artistCounts.get(tr.artistKey) || 0) < 3);
+        pickIdx = remaining.findIndex((tr) => {
+          if (isDerivativeTitle(tr.title) && derivativeCount >= MAX_DERIVATIVES) return false;
+          return !tr.artistKey || (artistCounts.get(tr.artistKey) || 0) < MAX_PER_ARTIST;
+        });
       }
       if (pickIdx === -1) break;
       const picked = remaining.splice(pickIdx, 1)[0];
+      if (isDerivativeTitle(picked.title)) derivativeCount += 1;
       merged.push(picked);
       if (picked.artistKey) {
         artistCounts.set(picked.artistKey, (artistCounts.get(picked.artistKey) || 0) + 1);
@@ -460,7 +548,16 @@
   function navigateToWatchTrack(videoId, fallbackLink = null) {
     if (!videoId) return;
     const layout = document.querySelector('ytmusic-app-layout');
-    const isPlayerOpen = layout?.getAttribute('player-ui-state') === 'PLAYER_PAGE_OPEN';
+    const playerPage = document.querySelector('ytmusic-player-page');
+    const toggleBtn =
+      document.querySelector('ytmusic-player-bar .toggle-player-page-button') ||
+      document.querySelector('.toggle-player-page-button');
+    const isPlayerOpen =
+      Boolean(layout?.hasAttribute('player-page-open')) ||
+      layout?.getAttribute('player-ui-state') === 'PLAYER_PAGE_OPEN' ||
+      playerPage?.getAttribute('player-ui-state') === 'PLAYER_PAGE_OPEN' ||
+      Boolean(toggleBtn && (toggleBtn.getAttribute('aria-expanded') === 'true' || toggleBtn.hasAttribute('expanded'))) ||
+      location.pathname === '/watch';
     if (!isPlayerOpen) {
       window.YTMR?._markUnobtrusivePlay?.();
     }

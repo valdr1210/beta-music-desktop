@@ -1204,20 +1204,37 @@
           if (!tag || compareSemver(tag, localVer) <= 0) return;
           if (shadow.querySelector('.update-pill')) return;
           const isRu = window.YTMR_I18N?.getLang?.() === 'ru_RU';
+          const btn = h(
+            'button',
+            {
+              className: 'update-pill-btn',
+              onClick: async () => {
+                if (btn.disabled) return;
+                btn.disabled = true;
+                btn.textContent = isRu ? 'Обновляю…' : 'Updating…';
+                try {
+                  await invoke('ytmr_install_update');
+                } catch (_) {
+                  btn.textContent = isRu ? 'Открыть сайт' : 'Open site';
+                  btn.disabled = false;
+                  btn.onclick = () =>
+                    invoke('ytmr_open_external', { url: 'https://bettermusic.abrdns.com/#downloads' });
+                  window.YTMR?.toast?.(
+                    isRu
+                      ? 'Автообновление недоступно для этой сборки — откройте сайт.'
+                      : 'In-app update unavailable for this package — open the site.',
+                  );
+                }
+              },
+            },
+            isRu ? 'Обновить' : 'Update',
+          );
           const pill = h(
             'div',
             { className: 'update-pill', role: 'status' },
             h('span', { className: 'update-pill-dot', 'aria-hidden': 'true' }),
             h('span', {}, isRu ? `Доступна ${tag}` : `${tag} available`),
-            h(
-              'button',
-              {
-                className: 'update-pill-btn',
-                onClick: () =>
-                  invoke('ytmr_open_external', { url: 'https://bettermusic.abrdns.com/#downloads' }),
-              },
-              isRu ? 'Скачать' : 'Download',
-            ),
+            btn,
             h(
               'button',
               {
