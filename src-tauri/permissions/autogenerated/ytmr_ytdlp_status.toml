@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-ytdlp-status"
+description = "Enables the ytmr_ytdlp_status command without any pre-configured scope."
+commands.allow = ["ytmr_ytdlp_status"]
+
+[[permission]]
+identifier = "deny-ytmr-ytdlp-status"
+description = "Denies the ytmr_ytdlp_status command without any pre-configured scope."
+commands.deny = ["ytmr_ytdlp_status"]

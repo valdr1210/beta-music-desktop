@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "الرئيسية",
+    "liked": "المفضلة",
+    "downloads": "التنزيلات",
+    "settings": "الإعدادات",
+    "signIn": "تسجيل الدخول",
+    "account": "الحساب",
+    "searchPh": "ابحث عن الأغاني والفنانين",
+    "yourMix": "المزيج الخاص بك",
+    "recs": "مقترحات",
+    "refresh": "تحديث",
+    "openFolder": "فتح المجلد",
+    "tabPlugins": "الإضافات",
+    "tabSystem": "النظام",
+    "tabLanguage": "اللغة",
+    "settingsTitle": "الإعدادات والإضافات",
+    "likedTitle": "الأغاني المفضلة",
+    "queue": "القائمة",
+    "lyrics": "الكلمات",
+    "playlists": "قوائم التشغيل"
+  }
+}

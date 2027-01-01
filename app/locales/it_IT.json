@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "Home",
+    "liked": "Brani preferiti",
+    "downloads": "Download",
+    "settings": "Impostazioni",
+    "signIn": "Accedi",
+    "account": "Account",
+    "searchPh": "Cerca brani e artisti",
+    "yourMix": "Il tuo mix",
+    "recs": "Consigliati",
+    "refresh": "Aggiorna",
+    "openFolder": "Apri cartella",
+    "tabPlugins": "Plugin",
+    "tabSystem": "Sistema",
+    "tabLanguage": "Lingua",
+    "settingsTitle": "Impostazioni e plugin",
+    "likedTitle": "Brani che ti piacciono",
+    "queue": "Coda",
+    "lyrics": "Testo",
+    "playlists": "Playlist"
+  }
+}

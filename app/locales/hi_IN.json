@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "होम",
+    "liked": "पसंद किए गए",
+    "downloads": "डाउनलोड",
+    "settings": "सेटिंग्स",
+    "signIn": "साइन इन",
+    "account": "खाता",
+    "searchPh": "गाने और कलाकार खोजें",
+    "yourMix": "आपका मिक्स",
+    "recs": "सुझाव",
+    "refresh": "रीफ़्रेश करें",
+    "openFolder": "फ़ोल्डर खोलें",
+    "tabPlugins": "प्लगइन",
+    "tabSystem": "सिस्टम",
+    "tabLanguage": "भाषा",
+    "settingsTitle": "सेटिंग्स और प्लगइन",
+    "likedTitle": "पसंद किए गए गाने",
+    "queue": "कतार",
+    "lyrics": "बोल",
+    "playlists": "प्लेलिस्ट"
+  }
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-yt-pause"
+description = "Enables the ytmr_yt_pause command without any pre-configured scope."
+commands.allow = ["ytmr_yt_pause"]
+
+[[permission]]
+identifier = "deny-ytmr-yt-pause"
+description = "Denies the ytmr_yt_pause command without any pre-configured scope."
+commands.deny = ["ytmr_yt_pause"]

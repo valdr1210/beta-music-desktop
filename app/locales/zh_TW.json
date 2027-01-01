@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "首頁",
+    "liked": "喜歡的歌曲",
+    "downloads": "下載",
+    "settings": "設定",
+    "signIn": "登入",
+    "account": "帳戶",
+    "searchPh": "搜尋歌曲和藝人",
+    "yourMix": "你的混音",
+    "recs": "推薦",
+    "refresh": "重新整理",
+    "openFolder": "開啟資料夾",
+    "tabPlugins": "外掛",
+    "tabSystem": "系統",
+    "tabLanguage": "語言",
+    "settingsTitle": "設定與外掛",
+    "likedTitle": "喜歡的歌曲",
+    "queue": "佇列",
+    "lyrics": "歌詞",
+    "playlists": "播放清單"
+  }
+}

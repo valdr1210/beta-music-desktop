@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "ホーム",
+    "liked": "高評価",
+    "downloads": "ダウンロード",
+    "settings": "設定",
+    "signIn": "ログイン",
+    "account": "アカウント",
+    "searchPh": "曲やアーティストを検索",
+    "yourMix": "マイミックス",
+    "recs": "おすすめ",
+    "refresh": "更新",
+    "openFolder": "フォルダを開く",
+    "tabPlugins": "プラグイン",
+    "tabSystem": "システム",
+    "tabLanguage": "言語",
+    "settingsTitle": "設定とプラグイン",
+    "likedTitle": "高く評価した曲",
+    "queue": "キュー",
+    "lyrics": "歌詞",
+    "playlists": "プレイリスト"
+  }
+}

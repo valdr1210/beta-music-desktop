@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-resolve-stream"
+description = "Enables the ytmr_resolve_stream command without any pre-configured scope."
+commands.allow = ["ytmr_resolve_stream"]
+
+[[permission]]
+identifier = "deny-ytmr-resolve-stream"
+description = "Denies the ytmr_resolve_stream command without any pre-configured scope."
+commands.deny = ["ytmr_resolve_stream"]

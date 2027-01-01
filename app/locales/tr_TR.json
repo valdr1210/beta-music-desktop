@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "Ana sayfa",
+    "liked": "Beğenilenler",
+    "downloads": "İndirilenler",
+    "settings": "Ayarlar",
+    "signIn": "Giriş yap",
+    "account": "Hesap",
+    "searchPh": "Şarkı ve sanatçı ara",
+    "yourMix": "Senin miksin",
+    "recs": "Önerilenler",
+    "refresh": "Yenile",
+    "openFolder": "Klasörü aç",
+    "tabPlugins": "Eklentiler",
+    "tabSystem": "Sistem",
+    "tabLanguage": "Dil",
+    "settingsTitle": "Ayarlar ve eklentiler",
+    "likedTitle": "Beğenilen şarkılar",
+    "queue": "Sıra",
+    "lyrics": "Şarkı sözleri",
+    "playlists": "Çalma listeleri"
+  }
+}

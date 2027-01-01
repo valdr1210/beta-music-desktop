@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-download-track"
+description = "Enables the ytmr_download_track command without any pre-configured scope."
+commands.allow = ["ytmr_download_track"]
+
+[[permission]]
+identifier = "deny-ytmr-download-track"
+description = "Denies the ytmr_download_track command without any pre-configured scope."
+commands.deny = ["ytmr_download_track"]

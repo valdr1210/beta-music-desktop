@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "Beranda",
+    "liked": "Disukai",
+    "downloads": "Unduhan",
+    "settings": "Setelan",
+    "signIn": "Masuk",
+    "account": "Akun",
+    "searchPh": "Cari lagu dan artis",
+    "yourMix": "Mix Anda",
+    "recs": "Rekomendasi",
+    "refresh": "Muat ulang",
+    "openFolder": "Buka folder",
+    "tabPlugins": "Plugin",
+    "tabSystem": "Sistem",
+    "tabLanguage": "Bahasa",
+    "settingsTitle": "Setelan & Plugin",
+    "likedTitle": "Lagu Disukai",
+    "queue": "Antrean",
+    "lyrics": "Lirik",
+    "playlists": "Playlist"
+  }
+}

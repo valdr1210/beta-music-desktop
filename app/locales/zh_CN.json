@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "首页",
+    "liked": "我喜欢的",
+    "downloads": "下载",
+    "settings": "设置",
+    "signIn": "登录",
+    "account": "账户",
+    "searchPh": "搜索歌曲和艺人",
+    "yourMix": "你的混音",
+    "recs": "推荐",
+    "refresh": "刷新",
+    "openFolder": "打开文件夹",
+    "tabPlugins": "插件",
+    "tabSystem": "系统",
+    "tabLanguage": "语言",
+    "settingsTitle": "设置与插件",
+    "likedTitle": "喜欢的歌曲",
+    "queue": "队列",
+    "lyrics": "歌词",
+    "playlists": "播放列表"
+  }
+}

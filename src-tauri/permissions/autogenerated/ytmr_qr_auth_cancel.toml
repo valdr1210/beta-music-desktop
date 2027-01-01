@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-qr-auth-cancel"
+description = "Enables the ytmr_qr_auth_cancel command without any pre-configured scope."
+commands.allow = ["ytmr_qr_auth_cancel"]
+
+[[permission]]
+identifier = "deny-ytmr-qr-auth-cancel"
+description = "Denies the ytmr_qr_auth_cancel command without any pre-configured scope."
+commands.deny = ["ytmr_qr_auth_cancel"]

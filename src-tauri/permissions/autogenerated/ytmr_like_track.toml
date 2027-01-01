@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-like-track"
+description = "Enables the ytmr_like_track command without any pre-configured scope."
+commands.allow = ["ytmr_like_track"]
+
+[[permission]]
+identifier = "deny-ytmr-like-track"
+description = "Denies the ytmr_like_track command without any pre-configured scope."
+commands.deny = ["ytmr_like_track"]

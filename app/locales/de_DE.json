@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "Start",
+    "liked": "Gefällt mir",
+    "downloads": "Downloads",
+    "settings": "Einstellungen",
+    "signIn": "Anmelden",
+    "account": "Konto",
+    "searchPh": "Titel und Künstler suchen",
+    "yourMix": "Dein Mix",
+    "recs": "Empfehlungen",
+    "refresh": "Aktualisieren",
+    "openFolder": "Ordner öffnen",
+    "tabPlugins": "Plugins",
+    "tabSystem": "System",
+    "tabLanguage": "Sprache",
+    "settingsTitle": "Einstellungen & Plugins",
+    "likedTitle": "Gefällt mir",
+    "queue": "Warteschlange",
+    "lyrics": "Liedtext",
+    "playlists": "Playlists"
+  }
+}

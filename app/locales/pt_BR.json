@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "Início",
+    "liked": "Curtidas",
+    "downloads": "Downloads",
+    "settings": "Configurações",
+    "signIn": "Entrar",
+    "account": "Conta",
+    "searchPh": "Buscar músicas e artistas",
+    "yourMix": "Seu mix",
+    "recs": "Recomendações",
+    "refresh": "Atualizar",
+    "openFolder": "Abrir pasta",
+    "tabPlugins": "Plugins",
+    "tabSystem": "Sistema",
+    "tabLanguage": "Idioma",
+    "settingsTitle": "Configurações e plugins",
+    "likedTitle": "Músicas curtidas",
+    "queue": "Fila",
+    "lyrics": "Letra",
+    "playlists": "Playlists"
+  }
+}

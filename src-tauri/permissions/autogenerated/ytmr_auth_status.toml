@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-auth-status"
+description = "Enables the ytmr_auth_status command without any pre-configured scope."
+commands.allow = ["ytmr_auth_status"]
+
+[[permission]]
+identifier = "deny-ytmr-auth-status"
+description = "Denies the ytmr_auth_status command without any pre-configured scope."
+commands.deny = ["ytmr_auth_status"]

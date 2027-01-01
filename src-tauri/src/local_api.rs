@@ -13,7 +13,12 @@ const MAX_STR_LEN: usize = 512;
 const MAX_QUEUE_LEN: usize = 50;
 
 static SERVER_STARTED: AtomicBool = AtomicBool::new(false);
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 static ACTIVE_CONNS: AtomicUsize = AtomicUsize::new(0);
+
+pub fn shutdown() {
+    SHUTDOWN.store(true, Ordering::SeqCst);
+}
 
 pub struct LocalApiState {
     inner: Mutex<ApiSnapshot>,
@@ -187,19 +192,19 @@ fn fill_csprng(buf: &mut [u8]) -> bool {
     }
 }
 
-pub fn generate_token() -> String {
+pub fn generate_token() -> Result<String, String> {
     let mut bytes = [0u8; 24];
     if !fill_csprng(&mut bytes) {
-        panic!("OS CSPRNG unavailable for local API token generation");
+        return Err("OS CSPRNG unavailable for token generation".to_string());
     }
     let mut out = String::with_capacity(bytes.len() * 2);
     for b in bytes {
         out.push_str(&format!("{b:02x}"));
     }
-    out
+    Ok(out)
 }
 
-pub fn ensure_token(cfg: &ConfigState) -> String {
+pub fn ensure_token(cfg: &ConfigState) -> Result<String, String> {
     let existing = cfg
         .get_path("system.localApiToken")
         .as_str()
@@ -207,11 +212,11 @@ pub fn ensure_token(cfg: &ConfigState) -> String {
         .trim()
         .to_string();
     if existing.len() >= 32 {
-        return existing;
+        return Ok(existing);
     }
-    let tok = generate_token();
+    let tok = generate_token()?;
     cfg.set_path("system.localApiToken", json!(tok));
-    tok
+    Ok(tok)
 }
 
 pub fn start_server_if_enabled(app: AppHandle) {
@@ -219,7 +224,11 @@ pub fn start_server_if_enabled(app: AppHandle) {
     if !enabled {
         return;
     }
-    let _ = ensure_token(&app.state::<ConfigState>());
+    if let Err(e) = ensure_token(&app.state::<ConfigState>()) {
+        eprintln!("[local_api] Failed to ensure token: {e}");
+        return;
+    }
+    SHUTDOWN.store(false, Ordering::SeqCst);
     if SERVER_STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -234,17 +243,14 @@ pub fn start_server_if_enabled(app: AppHandle) {
                     return;
                 }
             };
-            for stream in listener.incoming() {
-                match stream {
-                    Ok(mut stream) => {
+            let _ = listener.set_nonblocking(true);
+            while !SHUTDOWN.load(Ordering::SeqCst) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        let _ = stream.set_nonblocking(false);
                         if ACTIVE_CONNS.fetch_add(1, Ordering::SeqCst) >= MAX_CONCURRENT_CONNS {
                             ACTIVE_CONNS.fetch_sub(1, Ordering::SeqCst);
-                            write_json(
-                                &mut stream,
-                                503,
-                                "Service Unavailable",
-                                &json!({ "error": "too many connections" }),
-                            );
+                            drop(stream);
                             continue;
                         }
                         let app_handle = app.clone();
@@ -259,9 +265,13 @@ pub fn start_server_if_enabled(app: AppHandle) {
                             ACTIVE_CONNS.fetch_sub(1, Ordering::SeqCst);
                         }
                     }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
                     Err(_) => std::thread::sleep(Duration::from_millis(50)),
                 }
             }
+            SERVER_STARTED.store(false, Ordering::SeqCst);
         })
         .ok();
 }
@@ -277,21 +287,26 @@ fn ct_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
-fn header_value<'a>(req: &'a str, name: &str) -> Option<&'a str> {
-    req.lines().skip(1).find_map(|line| {
-        let (k, v) = line.split_once(':')?;
-        if k.trim().eq_ignore_ascii_case(name) {
-            Some(v.trim())
-        } else {
-            None
+/// Returns `Ok(Some(val))` if header appears once, `Ok(None)` if absent, `Err(())` if duplicated.
+fn header_value_unique<'a>(req: &'a str, name: &str) -> Result<Option<&'a str>, ()> {
+    let mut found: Option<&'a str> = None;
+    for line in req.lines().skip(1) {
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(name) {
+                if found.is_some() {
+                    return Err(());
+                }
+                found = Some(v.trim());
+            }
         }
-    })
+    }
+    Ok(found)
 }
 
 fn write_json(stream: &mut TcpStream, status: u16, reason: &str, body: &Value) {
     let payload = serde_json::to_string(body).unwrap_or_else(|_| "{}".to_string());
     let resp = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
         payload.len()
     );
     let _ = stream.write_all(resp.as_bytes());
@@ -325,7 +340,7 @@ fn url_decode(raw: &str) -> String {
 fn parse_query_param(query: &str, key: &str) -> Option<String> {
     for pair in query.split('&') {
         let mut it = pair.splitn(2, '=');
-        let k = it.next()?;
+        let k = url_decode(it.next()?);
         let v = it.next().unwrap_or("");
         if k == key {
             return Some(url_decode(v));
@@ -387,24 +402,39 @@ fn handle_client(mut stream: TcpStream, app: &AppHandle) {
     let req = String::from_utf8_lossy(&buf);
     let header_part = req.split("\r\n\r\n").next().unwrap_or(&req);
 
-    // Block DNS rebinding & cross-site browser CSRF requests
-    match header_value(header_part, "host") {
-        Some(host) => {
+    // Block DNS rebinding & cross-site browser CSRF requests (reject duplicate headers)
+    match header_value_unique(header_part, "host") {
+        Ok(Some(host)) => {
             let hl = host.to_ascii_lowercase();
             if hl != "127.0.0.1:8766" && hl != "localhost:8766" {
                 write_json(&mut stream, 403, "Forbidden", &json!({ "error": "invalid host" }));
                 return;
             }
         }
-        None => {
+        Ok(None) => {
             write_json(&mut stream, 403, "Forbidden", &json!({ "error": "missing host" }));
             return;
         }
+        Err(()) => {
+            write_json(&mut stream, 400, "Bad Request", &json!({ "error": "duplicate host header" }));
+            return;
+        }
     }
-    if header_value(header_part, "origin").is_some()
-        || header_value(header_part, "sec-fetch-site")
-            .is_some_and(|s| !s.eq_ignore_ascii_case("none"))
-    {
+    let origin_hdr = match header_value_unique(header_part, "origin") {
+        Ok(v) => v,
+        Err(()) => {
+            write_json(&mut stream, 400, "Bad Request", &json!({ "error": "duplicate origin header" }));
+            return;
+        }
+    };
+    let sfs_hdr = match header_value_unique(header_part, "sec-fetch-site") {
+        Ok(v) => v,
+        Err(()) => {
+            write_json(&mut stream, 400, "Bad Request", &json!({ "error": "duplicate sec-fetch-site header" }));
+            return;
+        }
+    };
+    if origin_hdr.is_some() || sfs_hdr.is_some_and(|s| !s.eq_ignore_ascii_case("none")) {
         write_json(
             &mut stream,
             403,
@@ -420,7 +450,13 @@ fn handle_client(mut stream: TcpStream, app: &AppHandle) {
         .unwrap_or("")
         .trim()
         .to_string();
-    let provided = header_value(header_part, "x-api-token");
+    let provided = match header_value_unique(header_part, "x-api-token") {
+        Ok(v) => v,
+        Err(()) => {
+            write_json(&mut stream, 400, "Bad Request", &json!({ "error": "duplicate token header" }));
+            return;
+        }
+    };
     if expected.is_empty() || provided.is_none_or(|p| !ct_eq(p, &expected)) {
         write_json(
             &mut stream,
@@ -535,5 +571,40 @@ fn handle_client(mut stream: TcpStream, app: &AppHandle) {
                 &json!({ "error": "method not allowed" }),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_is_hex_and_long() {
+        let t = generate_token().expect("CSPRNG should succeed");
+        assert_eq!(t.len(), 48);
+        assert!(t.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn header_value_unique_rejects_duplicates() {
+        let req = "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:8766\r\nX-Api-Token: a\r\nX-Api-Token: b\r\n";
+        assert_eq!(header_value_unique(req, "host"), Ok(Some("127.0.0.1:8766")));
+        assert_eq!(header_value_unique(req, "origin"), Ok(None));
+        assert!(header_value_unique(req, "x-api-token").is_err());
+    }
+
+    #[test]
+    fn parse_query_param_decodes_keys_and_values() {
+        assert_eq!(
+            parse_query_param("foo%20bar=hello+world%21&x=1", "foo bar"),
+            Some("hello world!".to_string())
+        );
+    }
+
+    #[test]
+    fn ct_eq_matches_exact() {
+        assert!(ct_eq("abc123", "abc123"));
+        assert!(!ct_eq("abc123", "abc124"));
+        assert!(!ct_eq("abc", "abcd"));
     }
 }

@@ -30,8 +30,7 @@ Linux builds (`.deb`, `.rpm`, `.AppImage`) also run automatically in GitHub Acti
 ## Project layout
 
 - `src-tauri/` — Rust backend, config persistence, tray window, autostart, global shortcuts
-- `frontend/core.js`, `ui.js`, `ui.css`, `page.css`, `i18n.js` — shell UI, theming, localization
-- `frontend/plugins/` — modular features (`new-design.js`, `your-mix.js`, `clean-home.js`, `hide-videos.js`, `custom-css.js`, `sponsorblock.js`, `synced-lyrics.js`, `player-enhancements.js`, etc.)
+- `app/` — shell UI (`index.html`, `app.js`, `styles.css`, `assets/`)
 
 ## Disclaimer
 
@@ -40,5 +39,5 @@ This is an unofficial, independent client and is not affiliated with, endorsed b
 ---
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/valdr1210/beta-bd/main/.github/assets/gemini-banner.png" alt="Gemini" width="480">
+  <a href="https://github.com/valdr1210/beta-music-desktop">beta-music-desktop</a>
 </div>

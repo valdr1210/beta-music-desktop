@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-delete-playlist"
+description = "Enables the ytmr_delete_playlist command without any pre-configured scope."
+commands.allow = ["ytmr_delete_playlist"]
+
+[[permission]]
+identifier = "deny-ytmr-delete-playlist"
+description = "Denies the ytmr_delete_playlist command without any pre-configured scope."
+commands.deny = ["ytmr_delete_playlist"]

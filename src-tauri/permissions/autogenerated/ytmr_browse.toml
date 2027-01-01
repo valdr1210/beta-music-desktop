@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-browse"
+description = "Enables the ytmr_browse command without any pre-configured scope."
+commands.allow = ["ytmr_browse"]
+
+[[permission]]
+identifier = "deny-ytmr-browse"
+description = "Denies the ytmr_browse command without any pre-configured scope."
+commands.deny = ["ytmr_browse"]

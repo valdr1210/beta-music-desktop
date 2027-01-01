@@ -1,66 +1,90 @@
 use crate::config::ConfigState;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-pub fn apply_autostart(enabled: bool) {
+const AUTOSTART_REG_NAME: &str = "βeta Music";
+const LEGACY_AUTOSTART_REG_NAME: &str = "YTMRust";
+
+pub fn apply_autostart(enabled: bool) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        if let Ok(exe) = std::env::current_exe() {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            let raw_exe = exe.display().to_string();
-            if raw_exe.contains('"') || raw_exe.contains('\r') || raw_exe.contains('\n') {
-                return;
-            }
-            let quoted = format!("\"{raw_exe}\"");
-            let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-            if enabled {
-                let _ = std::process::Command::new("reg")
-                    .creation_flags(CREATE_NO_WINDOW)
-                    .args(["add", key, "/v", "YTMRust", "/t", "REG_SZ", "/d", &quoted, "/f"])
-                    .output();
-            } else {
-                let _ = std::process::Command::new("reg")
-                    .creation_flags(CREATE_NO_WINDOW)
-                    .args(["delete", key, "/v", "YTMRust", "/f"])
-                    .output();
-            }
+        let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let raw_exe = exe.display().to_string();
+        if raw_exe.contains('"') || raw_exe.contains('\r') || raw_exe.contains('\n') {
+            return Err("invalid executable path for autostart".to_string());
         }
+        let quoted = format!("\"{raw_exe}\"");
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        // Best-effort removal of legacy "YTMRust" entry
+        let _ = std::process::Command::new("reg")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["delete", key, "/v", LEGACY_AUTOSTART_REG_NAME, "/f"])
+            .output();
+        let output = if enabled {
+            std::process::Command::new("reg")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args(["add", key, "/v", AUTOSTART_REG_NAME, "/t", "REG_SZ", "/d", &quoted, "/f"])
+                .output()
+        } else {
+            std::process::Command::new("reg")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args(["delete", key, "/v", AUTOSTART_REG_NAME, "/f"])
+                .output()
+        }
+        .map_err(|e| format!("reg execution failed: {e}"))?;
+        if enabled && !output.status.success() {
+            return Err(format!("reg add exited with {}", output.status));
+        }
+        Ok(())
     }
     #[cfg(target_os = "linux")]
     {
         let base = std::env::var_os("XDG_CONFIG_HOME")
             .map(std::path::PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
-        if let Some(config_dir) = base {
-            let autostart_dir = config_dir.join("autostart");
-            let desktop_file = autostart_dir.join("beta-music.desktop");
-            if enabled {
-                if let Ok(exe) = std::env::current_exe() {
-                    let _ = std::fs::create_dir_all(&autostart_dir);
-                    let escaped_exec = exe
-                        .display()
-                        .to_string()
-                        .replace('\r', "")
-                        .replace('\n', "")
-                        .replace('\\', "\\\\")
-                        .replace('"', "\\\"")
-                        .replace('%', "%%")
-                        .replace('$', "\\$")
-                        .replace('`', "\\`");
-                    let content = format!(
-                        "[Desktop Entry]\nType=Application\nName=βeta Music\nExec=\"{escaped_exec}\"\nX-GNOME-Autostart-enabled=true\n"
-                    );
-                    let _ = std::fs::write(&desktop_file, content);
-                }
-            } else {
-                let _ = std::fs::remove_file(&desktop_file);
-            }
+        let Some(config_dir) = base else {
+            return Err("XDG_CONFIG_HOME and HOME are unset".to_string());
+        };
+        let autostart_dir = config_dir.join("autostart");
+        let desktop_file = autostart_dir.join("beta-music.desktop");
+        if enabled {
+            // Prefer APPIMAGE path so autostart survives unmount of /tmp/.mount_*
+            let exe = std::env::var_os("APPIMAGE")
+                .filter(|v| !v.is_empty())
+                .map(std::path::PathBuf::from)
+                .or_else(|| std::env::current_exe().ok())
+                .ok_or_else(|| "unable to resolve executable path".to_string())?;
+            std::fs::create_dir_all(&autostart_dir)
+                .map_err(|e| format!("create autostart dir failed: {e}"))?;
+            let escaped_exec = exe
+                .display()
+                .to_string()
+                .replace('\r', "")
+                .replace('\n', "")
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('%', "%%")
+                .replace('$', "\\$")
+                .replace('`', "\\`");
+            let content = format!(
+                "[Desktop Entry]\nType=Application\nName=βeta Music\nExec=\"{escaped_exec}\"\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+            );
+            std::fs::write(&desktop_file, content)
+                .map_err(|e| format!("write desktop file failed: {e}"))?;
+        } else if desktop_file.exists() {
+            std::fs::remove_file(&desktop_file)
+                .map_err(|e| format!("remove desktop file failed: {e}"))?;
         }
+        Ok(())
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    let _ = enabled;
+    {
+        let _ = enabled;
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -155,25 +179,37 @@ pub fn ytmr_api_update_state(state: State<'_, crate::local_api::LocalApiState>, 
 }
 
 #[tauri::command]
-pub fn ytmr_read_local_index() -> Value {
-    const MAX_INDEX_BYTES: u64 = 20 * 1024 * 1024;
-    if let Some(target) = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(|p| p.join("index.json")))
-    {
-        if let Ok(meta) = std::fs::symlink_metadata(&target) {
-            if !meta.file_type().is_symlink() && meta.is_file() && meta.len() <= MAX_INDEX_BYTES {
-                if let Some(v) = std::fs::read_to_string(&target)
-                    .ok()
-                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                    .filter(|v| v.is_object())
-                {
-                    return json!({ "ok": true, "source": "local", "entries": v });
+pub async fn ytmr_read_local_index(app: AppHandle) -> Value {
+    let config_dir = app.path().app_config_dir().ok();
+    tauri::async_runtime::spawn_blocking(move || {
+        const MAX_INDEX_BYTES: u64 = 20 * 1024 * 1024;
+        let mut candidates = Vec::new();
+        if let Some(p) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|p| p.join("index.json")))
+        {
+            candidates.push(p);
+        }
+        if let Some(cd) = config_dir {
+            candidates.push(cd.join("index.json"));
+        }
+        for target in candidates {
+            if let Ok(meta) = std::fs::symlink_metadata(&target) {
+                if !meta.file_type().is_symlink() && meta.is_file() && meta.len() <= MAX_INDEX_BYTES {
+                    if let Some(v) = std::fs::read_to_string(&target)
+                        .ok()
+                        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                        .filter(|v| v.is_object())
+                    {
+                        return json!({ "ok": true, "source": "local", "entries": v });
+                    }
                 }
             }
         }
-    }
-    json!({ "ok": false, "source": "none", "entries": {} })
+        json!({ "ok": false, "source": "none", "entries": {} })
+    })
+    .await
+    .unwrap_or_else(|_| json!({ "ok": false, "source": "none", "entries": {} }))
 }
 
 #[tauri::command]
@@ -197,11 +233,15 @@ pub fn ytmr_set_system_option(
             if b {
                 let _ = crate::local_api::ensure_token(&state);
                 crate::local_api::start_server_if_enabled(app.clone());
+            } else {
+                crate::local_api::shutdown();
             }
         }
         "regenerateApiToken" => {
-            let tok = crate::local_api::generate_token();
-            state.set_path("system.localApiToken", json!(tok));
+            match crate::local_api::generate_token() {
+                Ok(tok) => state.set_path("system.localApiToken", json!(tok)),
+                Err(e) => eprintln!("[local_api] token regeneration failed: {e}"),
+            }
         }
         "tray" => {
             let b = value.as_bool().unwrap_or(false);
@@ -221,10 +261,14 @@ pub fn ytmr_set_system_option(
         "startAtLogin" => {
             let b = value.as_bool().unwrap_or(false);
             state.set_path("system.startAtLogin", json!(b));
-            apply_autostart(b);
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Err(e) = apply_autostart(b) {
+                    eprintln!("[autostart] failed to update: {e}");
+                }
+            });
         }
         "resumeLastTrack" => {
-            let b = value.as_bool().unwrap_or(true);
+            let b = value.as_bool().unwrap_or(false);
             state.set_path("system.resumeLastTrack", json!(b));
         }
         "accentColor" | "gruvboxAccent" => {
@@ -242,7 +286,23 @@ pub fn ytmr_set_system_option(
             if let Some(lang) = value.as_str() {
                 if matches!(
                     lang,
-                    "en_US" | "ru_RU" | "zh_CN" | "de_DE" | "fr_FR" | "es_ES" | "pt_BR" | "ja_JP"
+                    "en_US"
+                        | "ru_RU"
+                        | "zh_CN"
+                        | "zh_TW"
+                        | "de_DE"
+                        | "fr_FR"
+                        | "es_ES"
+                        | "pt_BR"
+                        | "ja_JP"
+                        | "ko_KR"
+                        | "it_IT"
+                        | "pl_PL"
+                        | "tr_TR"
+                        | "uk_UA"
+                        | "ar_SA"
+                        | "hi_IN"
+                        | "id_ID"
                 ) {
                     state.set_path("system.language", json!(lang));
                 }
@@ -290,12 +350,30 @@ pub async fn ytmr_install_update(app: AppHandle) -> Result<String, String> {
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "no_update".to_string())?;
-    let ver = update.version.clone();
+    let _ver = update.version.clone();
+    let app_prog = app.clone();
+    let app_done = app.clone();
     update
-        .download_and_install(|_, _| {}, || {})
+        .download_and_install(
+            move |chunk_len, content_len| {
+                let _ = app_prog.emit_to(
+                    "main",
+                    "ytmr:update-progress",
+                    json!({ "chunk": chunk_len, "total": content_len }),
+                );
+            },
+            move || {
+                let _ = app_done.emit_to(
+                    "main",
+                    "ytmr:update-progress",
+                    json!({ "status": "downloaded" }),
+                );
+            },
+        )
         .await
         .map_err(|e| e.to_string())?;
+    app.state::<ConfigState>().flush_disk();
     app.restart();
     #[allow(unreachable_code)]
-    Ok(ver)
+    Ok(_ver)
 }

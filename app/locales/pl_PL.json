@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "Główna",
+    "liked": "Polubione",
+    "downloads": "Pobrane",
+    "settings": "Ustawienia",
+    "signIn": "Zaloguj się",
+    "account": "Konto",
+    "searchPh": "Szukaj utworów i wykonawców",
+    "yourMix": "Twój miks",
+    "recs": "Polecane",
+    "refresh": "Odśwież",
+    "openFolder": "Otwórz folder",
+    "tabPlugins": "Wtyczki",
+    "tabSystem": "System",
+    "tabLanguage": "Język",
+    "settingsTitle": "Ustawienia i wtyczki",
+    "likedTitle": "Polubione utwory",
+    "queue": "Kolejka",
+    "lyrics": "Tekst",
+    "playlists": "Playlisty"
+  }
+}

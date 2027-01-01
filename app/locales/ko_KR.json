@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "홈",
+    "liked": "좋아요 표시한 곡",
+    "downloads": "다운로드",
+    "settings": "설정",
+    "signIn": "로그인",
+    "account": "계정",
+    "searchPh": "노래 및 아티스트 검색",
+    "yourMix": "나만의 믹스",
+    "recs": "추천",
+    "refresh": "새로고침",
+    "openFolder": "폴더 열기",
+    "tabPlugins": "플러그인",
+    "tabSystem": "시스템",
+    "tabLanguage": "언어",
+    "settingsTitle": "설정 및 플러그인",
+    "likedTitle": "좋아요 표시한 곡",
+    "queue": "재생목록",
+    "lyrics": "가사",
+    "playlists": "재생목록"
+  }
+}

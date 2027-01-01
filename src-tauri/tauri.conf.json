@@ -1,16 +1,16 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "βeta Music",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "identifier": "com.mmsalww.dev.betamusic.desktop",
   "build": {
-    "frontendDist": "./empty-dist"
+    "frontendDist": "../app"
   },
   "app": {
     "withGlobalTauri": true,
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.ggpht.com https://*.ytimg.com https://raw.githubusercontent.com https://cdn-images.dzcdn.net; media-src 'self' blob: http://127.0.0.1:*; connect-src 'self' http://127.0.0.1:* https://raw.githubusercontent.com https://sponsor.ajay.app https://lrclib.net https://api.lyrics.ovh https://music.youtube.com"
     }
   },
   "bundle": {

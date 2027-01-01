@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "Inicio",
+    "liked": "Me gusta",
+    "downloads": "Descargas",
+    "settings": "Ajustes",
+    "signIn": "Iniciar sesión",
+    "account": "Cuenta",
+    "searchPh": "Buscar canciones y artistas",
+    "yourMix": "Tu mix",
+    "recs": "Recomendaciones",
+    "refresh": "Actualizar",
+    "openFolder": "Abrir carpeta",
+    "tabPlugins": "Plugins",
+    "tabSystem": "Sistema",
+    "tabLanguage": "Idioma",
+    "settingsTitle": "Ajustes y plugins",
+    "likedTitle": "Me gusta",
+    "queue": "Cola",
+    "lyrics": "Letra",
+    "playlists": "Playlists"
+  }
+}

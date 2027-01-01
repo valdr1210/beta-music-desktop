@@ -3,11 +3,6 @@
   "identifier": "default",
   "description": "Main capability for YouTube Music Rust client",
   "windows": ["main"],
-  "remote": {
-    "urls": [
-      "https://music.youtube.com/*"
-    ]
-  },
   "permissions": [
     "core:default",
     "core:event:default",
@@ -21,6 +16,38 @@
     "allow-ytmr-open-external",
     "allow-ytmr-api-update-state",
     "allow-ytmr-read-local-index",
-    "allow-ytmr-install-update"
+    "allow-ytmr-install-update",
+    "allow-ytmr-download-track",
+    "allow-ytmr-open-downloads-dir",
+    "allow-ytmr-account-info",
+    "allow-ytmr-search-suggestions",
+    "allow-ytmr-search",
+    "allow-ytmr-browse",
+    "allow-ytmr-home",
+    "allow-ytmr-library",
+    "allow-ytmr-playlists",
+    "allow-ytmr-create-playlist",
+    "allow-ytmr-delete-playlist",
+    "allow-ytmr-add-to-playlist",
+    "allow-ytmr-like-track",
+    "allow-ytmr-dislike-track",
+    "allow-ytmr-mix",
+    "allow-ytmr-resolve-stream",
+    "allow-ytmr-prefetch-stream",
+    "allow-ytmr-debug-log",
+    "allow-ytmr-auth-status",
+    "allow-ytmr-auth-start",
+    "allow-ytmr-auth-logout",
+    "allow-ytmr-qr-auth-start",
+    "allow-ytmr-qr-auth-poll",
+    "allow-ytmr-qr-auth-cancel",
+    "allow-ytmr-yt-load",
+    "allow-ytmr-yt-play",
+    "allow-ytmr-yt-pause",
+    "allow-ytmr-yt-seek",
+    "allow-ytmr-yt-volume",
+    "allow-ytmr-yt-stop",
+    "allow-ytmr-ytdlp-status",
+    "allow-ytmr-ensure-ytdlp"
   ]
 }

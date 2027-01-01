@@ -1,0 +1,23 @@
+{
+  "ui": {
+    "home": "Головна",
+    "liked": "Вподобані",
+    "downloads": "Завантаження",
+    "settings": "Налаштування",
+    "signIn": "Увійти",
+    "account": "Акаунт",
+    "searchPh": "Пошук треків і виконавців",
+    "yourMix": "Ваш мікс",
+    "recs": "Рекомендації",
+    "refresh": "Оновити",
+    "openFolder": "Відкрити папку",
+    "tabPlugins": "Плагіни",
+    "tabSystem": "Система",
+    "tabLanguage": "Мова",
+    "settingsTitle": "Налаштування та плагіни",
+    "likedTitle": "Вподобані треки",
+    "queue": "Черга",
+    "lyrics": "Текст пісні",
+    "playlists": "Плейлісти"
+  }
+}

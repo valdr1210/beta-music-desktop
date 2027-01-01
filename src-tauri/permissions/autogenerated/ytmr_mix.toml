@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-mix"
+description = "Enables the ytmr_mix command without any pre-configured scope."
+commands.allow = ["ytmr_mix"]
+
+[[permission]]
+identifier = "deny-ytmr-mix"
+description = "Denies the ytmr_mix command without any pre-configured scope."
+commands.deny = ["ytmr_mix"]

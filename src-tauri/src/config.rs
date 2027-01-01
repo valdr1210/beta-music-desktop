@@ -1,7 +1,53 @@
 use serde_json::{json, Map, Value};
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+
+/// Write bytes atomically to `path` with mode `0o600` on Unix from file creation (no TOCTOU).
+pub fn write_private_atomic(path: &Path, contents: &[u8]) -> Result<(), String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = path.with_extension(format!("tmp.{}.{stamp}", std::process::id()));
+
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+
+    let mut file = opts
+        .open(&tmp)
+        .map_err(|e| format!("temp file open failed: {e}"))?;
+    if let Err(e) = file.write_all(contents).and_then(|()| file.flush()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("temp file write failed: {e}"));
+    }
+    drop(file);
+
+    if let Err(e) = fs::rename(&tmp, path) {
+        #[cfg(windows)]
+        {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            if let Err(e2) = fs::rename(&tmp, path) {
+                let _ = fs::remove_file(&tmp);
+                return Err(format!("atomic rename failed: {e} / {e2}"));
+            }
+            return Ok(());
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("atomic rename failed: {e}"));
+        }
+    }
+    Ok(())
+}
 
 pub struct ConfigState {
     pub data: Mutex<Value>,
@@ -11,8 +57,8 @@ pub struct ConfigState {
 pub fn default_config() -> Value {
     json!({
         "window": {
-            "width": 1240,
-            "height": 780,
+            "width": 1280,
+            "height": 720,
             "x": null,
             "y": null,
             "maximized": false
@@ -26,7 +72,7 @@ pub fn default_config() -> Value {
             "accentColor": "#eaddff",
             "gruvboxAccent": "#fabd2f",
             "proxy": "system",
-            "localApiEnabled": true
+            "localApiEnabled": false
         },
         "playback": {
             "videoId": "",
@@ -86,6 +132,9 @@ pub fn default_config() -> Value {
             "uncut": {
                 "enabled": true
             },
+            "downloader": {
+                "format": "m4a"
+            },
             "visualizer": {
                 "enabled": false,
                 "mode": "bars",
@@ -104,6 +153,8 @@ pub fn default_config() -> Value {
 const MAX_MERGE_DEPTH: usize = 8;
 const MAX_MERGE_KEYS: usize = 128;
 const MAX_PATCH_BYTES: usize = 256 * 1024;
+const MAX_CONFIG_BYTES: usize = 512 * 1024;
+const MAX_CORRUPT_BACKUPS: usize = 3;
 
 fn deep_merge(target: &mut Value, source: &Value) {
     deep_merge_bounded(target, source, 0);
@@ -131,6 +182,54 @@ fn deep_merge_bounded(target: &mut Value, source: &Value, depth: usize) {
     }
 }
 
+const LEGACY_CONFIG_DIRS: &[&str] = &[
+    "com.ytmrust.desktop",
+    "com.mmsalww.dev.betamusic.desktop",
+    "com.mmsalww.dev.bettermusic.desktop",
+    "ytm-rust",
+    "better-music",
+    "beta-music",
+];
+
+fn prune_corrupt_backups(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut baks: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with("ytm-rust-config.corrupt.") && name.ends_with(".bak") {
+                let modified = e
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .unwrap_or(std::time::UNIX_EPOCH);
+                Some((modified, e.path()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if baks.len() <= MAX_CORRUPT_BACKUPS {
+        return;
+    }
+    baks.sort_by_key(|a| std::cmp::Reverse(a.0));
+    for (_, path) in baks.into_iter().skip(MAX_CORRUPT_BACKUPS) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn find_legacy_config(current_dir: &Path) -> Option<PathBuf> {
+    let parent = current_dir.parent()?;
+    for name in LEGACY_CONFIG_DIRS {
+        let candidate = parent.join(name).join("ytm-rust-config.json");
+        if candidate.is_file() && candidate.parent() != Some(current_dir) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 impl ConfigState {
     pub fn load(dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&dir);
@@ -148,11 +247,20 @@ impl ConfigState {
                     .map(|d| d.as_secs())
                     .unwrap_or(0);
                 let bak = dir.join(format!("ytm-rust-config.corrupt.{stamp}.bak"));
-                if let Err(e) = fs::write(&bak, &raw) {
+                if let Err(e) = write_private_atomic(&bak, raw.as_bytes()) {
                     eprintln!("[YTMR] Failed to backup corrupt config: {e}");
                 }
+                prune_corrupt_backups(&dir);
             }
         } else {
+            if let Some(legacy_path) = find_legacy_config(&dir) {
+                if let Ok(raw) = fs::read_to_string(&legacy_path) {
+                    if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
+                        deep_merge(&mut data, &parsed);
+                        eprintln!("[YTMR] Migrated config from {}", legacy_path.display());
+                    }
+                }
+            }
             needs_initial_write = true;
         }
 
@@ -168,26 +276,8 @@ impl ConfigState {
 
     fn write_disk(&self, val: &Value) {
         if let Ok(s) = serde_json::to_string_pretty(val) {
-            let stamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            let tmp = self.file_path.with_extension(format!("json.{}.{}.tmp", std::process::id(), stamp));
-            if let Err(e) = fs::write(&tmp, &s) {
-                eprintln!("[YTMR] Failed to write temp config: {e}");
-                return;
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-            }
-            if let Err(e) = fs::rename(&tmp, &self.file_path) {
-                std::thread::sleep(std::time::Duration::from_millis(15));
-                if let Err(e2) = fs::rename(&tmp, &self.file_path) {
-                    eprintln!("[YTMR] Failed to replace config atomically: {e} / {e2}");
-                    let _ = fs::remove_file(&tmp);
-                }
+            if let Err(e) = write_private_atomic(&self.file_path, s.as_bytes()) {
+                eprintln!("[YTMR] Failed to save config: {e}");
             }
         }
     }
@@ -219,8 +309,9 @@ impl ConfigState {
     }
 
     pub fn flush_disk(&self) {
-        if let Ok(guard) = self.data.lock() {
-            self.write_disk(&guard);
+        let snapshot = self.data.lock().ok().map(|guard| guard.clone());
+        if let Some(val) = snapshot {
+            self.write_disk(&val);
         }
     }
 
@@ -234,15 +325,16 @@ impl ConfigState {
         if patch_size > MAX_PATCH_BYTES {
             return self.get_sanitized();
         }
-        if let Ok(mut guard) = self.data.lock() {
+        let snapshot = if let Ok(mut guard) = self.data.lock() {
             // Only plugins and playback may be updated via ytmr_save_config;
             // system and window state are managed exclusively by validated commands/events.
             let prev_system = guard.get("system").cloned();
             let prev_window = guard.get("window").cloned();
 
-            deep_merge(&mut guard, &patch);
+            let mut candidate = guard.clone();
+            deep_merge(&mut candidate, &patch);
 
-            if let Some(obj) = guard.as_object_mut() {
+            if let Some(obj) = candidate.as_object_mut() {
                 if let Some(v) = prev_system {
                     obj.insert("system".to_string(), v);
                 }
@@ -250,7 +342,21 @@ impl ConfigState {
                     obj.insert("window".to_string(), v);
                 }
             }
-            self.write_disk(&guard);
+
+            let total_size = serde_json::to_string(&candidate)
+                .map(|s| s.len())
+                .unwrap_or(usize::MAX);
+            if total_size > MAX_CONFIG_BYTES {
+                return self.get_sanitized();
+            }
+
+            *guard = candidate.clone();
+            Some(candidate)
+        } else {
+            None
+        };
+        if let Some(val) = snapshot {
+            self.write_disk(&val);
         }
         self.get_sanitized()
     }
@@ -304,5 +410,36 @@ impl ConfigState {
 
     pub fn get_f64(&self, dot_path: &str, default: f64) -> f64 {
         self.get_path(dot_path).as_f64().unwrap_or(default)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_window_and_api_defaults() {
+        let cfg = default_config();
+        assert_eq!(cfg.pointer("/window/width").and_then(Value::as_u64), Some(1280));
+        assert_eq!(cfg.pointer("/window/height").and_then(Value::as_u64), Some(720));
+        assert_eq!(cfg.pointer("/system/localApiEnabled").and_then(Value::as_bool), Some(false));
+    }
+
+    #[test]
+    fn deep_merge_respects_depth_limit() {
+        let mut target = json!({});
+        let mut nested = json!("leaf");
+        for _ in 0..12 {
+            nested = json!({ "a": nested });
+        }
+        deep_merge(&mut target, &nested);
+        // Should stop before depth 12
+        let mut cur = &target;
+        let mut depth = 0;
+        while let Some(next) = cur.get("a") {
+            cur = next;
+            depth += 1;
+        }
+        assert_eq!(depth, MAX_MERGE_DEPTH);
     }
 }

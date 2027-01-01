@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-debug-log"
+description = "Enables the ytmr_debug_log command without any pre-configured scope."
+commands.allow = ["ytmr_debug_log"]
+
+[[permission]]
+identifier = "deny-ytmr-debug-log"
+description = "Denies the ytmr_debug_log command without any pre-configured scope."
+commands.deny = ["ytmr_debug_log"]

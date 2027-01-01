@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-home"
+description = "Enables the ytmr_home command without any pre-configured scope."
+commands.allow = ["ytmr_home"]
+
+[[permission]]
+identifier = "deny-ytmr-home"
+description = "Denies the ytmr_home command without any pre-configured scope."
+commands.deny = ["ytmr_home"]

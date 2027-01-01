@@ -120,7 +120,7 @@ pub fn get_tray_state_json(app: &AppHandle) -> Value {
     let lang = cfg
         .get_path("system.language")
         .as_str()
-        .unwrap_or("en_US")
+        .unwrap_or("ru_RU")
         .to_string();
 
     json!({
@@ -281,6 +281,12 @@ pub fn handle_tray_action(app: &AppHandle, action: &str) {
         "hide" => hide_menu(),
         "quit" => {
             app.state::<ConfigState>().flush_disk();
+            crate::local_api::shutdown();
+            for label in ["yt-player", "tray-menu", "auth"] {
+                if let Some(w) = app.get_webview_window(label) {
+                    let _ = w.close();
+                }
+            }
             app.exit(0);
         }
         _ => {}

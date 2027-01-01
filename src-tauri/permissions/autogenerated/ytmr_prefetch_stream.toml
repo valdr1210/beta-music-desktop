@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmr-prefetch-stream"
+description = "Enables the ytmr_prefetch_stream command without any pre-configured scope."
+commands.allow = ["ytmr_prefetch_stream"]
+
+[[permission]]
+identifier = "deny-ytmr-prefetch-stream"
+description = "Denies the ytmr_prefetch_stream command without any pre-configured scope."
+commands.deny = ["ytmr_prefetch_stream"]
