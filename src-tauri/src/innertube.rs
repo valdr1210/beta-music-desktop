@@ -310,6 +310,7 @@ fn get_or_create_track_buffer(
     if let Some(existing) = guard.get(video_id) {
         let reusable = existing.proxy_cfg == proxy_cfg
             && existing.total_len == total_len
+            && !(existing.ytdlp_bin.is_none() && ytdlp_bin.is_some())
             && existing
                 .state
                 .lock()
@@ -513,7 +514,7 @@ fn ensure_buffer_pump(buf: Arc<TrackBuffer>, client: reqwest::Client, want_bytes
                 if has_ytdlp && !upg_failed {
                     spawn_ytdlp_url_upgrade(buf.clone());
                     plog("BUF", &format!("WAIT_UPGRADE vid={} pos={pos}", buf.video_id));
-                    let _ = tokio::time::timeout(Duration::from_secs(20), buf.upgrade_notify.notified()).await;
+                    let _ = tokio::time::timeout(Duration::from_secs(35), buf.upgrade_notify.notified()).await;
                     continue;
                 }
                 plog("BUF", &format!("CAP_1MB_NO_UPGRADE vid={} pos={pos}", buf.video_id));
@@ -1658,7 +1659,7 @@ async fn handle_proxy_connection(mut stream: TcpStream, port: u16) {
                     plog("PROXY", &format!("vid={} buf_done pos={pos} ms={}", buf.video_id, px_started.elapsed().as_millis()));
                     return;
                 }
-                if tokio::time::timeout(Duration::from_secs(20), rx.changed())
+                if tokio::time::timeout(Duration::from_secs(40), rx.changed())
                     .await
                     .is_err()
                 {
@@ -3471,7 +3472,9 @@ pub async fn ytmr_prefetch_stream(
         if let Some(cl) = hit.content_length {
             if let Ok(stream_client) = build_stream_client(&cfg) {
                 let is_mobile = matches!(hit.source, "innertube-ios" | "innertube-android-vr");
-                if let Some(buf) = get_or_create_track_buffer(&video_id, &hit.raw_url, &hit.ua, cl, &proxy_cfg_key, is_mobile, None, None) {
+                let ytdlp_bin = crate::ytdlp::find_ytdlp_with_app(Some(&app));
+                let ytdlp_proxy = crate::ytdlp::validated_proxy(cfg.get_path("system.proxy").as_str().unwrap_or("system"));
+                if let Some(buf) = get_or_create_track_buffer(&video_id, &hit.raw_url, &hit.ua, cl, &proxy_cfg_key, is_mobile, ytdlp_bin, ytdlp_proxy) {
                     ensure_buffer_pump(buf, stream_client, PREFETCH_BUFFER_BYTES);
                 }
             }
@@ -3527,7 +3530,9 @@ pub async fn ytmr_prefetch_stream(
         );
         if let Some(total) = cl {
             let is_mobile = matches!(src, "innertube-ios" | "innertube-android-vr");
-            if let Some(buf) = get_or_create_track_buffer(&video_id, &raw_url, &ua, total, &proxy_cfg_key, is_mobile, None, None) {
+            let ytdlp_bin = crate::ytdlp::find_ytdlp_with_app(Some(&app));
+            let ytdlp_proxy = crate::ytdlp::validated_proxy(cfg.get_path("system.proxy").as_str().unwrap_or("system"));
+            if let Some(buf) = get_or_create_track_buffer(&video_id, &raw_url, &ua, total, &proxy_cfg_key, is_mobile, ytdlp_bin, ytdlp_proxy) {
                 ensure_buffer_pump(buf, stream_client, PREFETCH_BUFFER_BYTES);
             }
         }
